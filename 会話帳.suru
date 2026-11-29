@@ -15,9 +15,13 @@
 # 倉 は、この会話で使う GitHub のリポジトリの JSON の文字列([{"repo":"owner/名前","write":真偽}, …]。なければ「」)
 # メモ は、前のスレッドで分かったことなど、どのスレッドでもモデルに読ませる文
 # モード は 「会話」か「コーディング」。コーディングなら、場面がコーディングの決まりを付け、リポジトリの決まりのファイルも読む
-会話 とは 番号 と 題 と モデル と 指示 と 温度 と 網 と 倉 と メモ と モード の 組
+# 文脈 は Ollama に送る文脈の長さ(num_ctx。トークン)。0 なら送らない(Ollama の既定の長さになる)
+会話 とは 番号 と 題 と モデル と 指示 と 温度 と 網 と 倉 と メモ と モード と 文脈 の 組
 # 会話の中の話題ごとのスレッド
 スレッド とは 番号 と 会話番号 と 題 の 組
+# スレッドの前の答えで送った量: 語数 は Ollama が数えたトークンの数(prompt_eval_count)、推定 はそのとき送った文から見積もったトークンの数。
+# 2つの差は、見積もりに入らないもの(道具の定義・画像など)の量。まだ答えていなければどちらも 0
+送量 とは 語数 と 推定 の 組
 # 決まり: 名前を付けてしまっておく、モデルに守ってほしいこと。既定 が 1 なら、新しい会話に最初から付ける(場面「いつも」)。
 # 場面 は 「」・「会話」・「コーディング」。会話を作るときとモードを変えたときに、そのモードの場面の決まりを付ける(既定 が 1 なら場面は見ない)
 決まり とは 番号 と 名前 と 内容 と 既定 と 場面 の 組
@@ -49,14 +53,17 @@ db を 表作成する とは 以下の入出力手順です
   （db に 「ALTER TABLE 会話 ADD COLUMN メモ TEXT NOT NULL DEFAULT ''」 を SQLite実行する） を 試行する
   （db に 「ALTER TABLE 会話 ADD COLUMN モード TEXT NOT NULL DEFAULT '会話'」 を SQLite実行する） を 試行する
   （db に 「ALTER TABLE 決まり ADD COLUMN 場面 TEXT NOT NULL DEFAULT ''」 を SQLite実行する） を 試行する
+  （db に 「ALTER TABLE 会話 ADD COLUMN 文脈 INTEGER NOT NULL DEFAULT 0」 を SQLite実行する） を 試行する
+  （db に 「ALTER TABLE スレッド ADD COLUMN 送語数 INTEGER NOT NULL DEFAULT 0」 を SQLite実行する） を 試行する
+  （db に 「ALTER TABLE スレッド ADD COLUMN 送推定 INTEGER NOT NULL DEFAULT 0」 を SQLite実行する） を 試行する
   # 前の版の 発言 にはスレッドの列がないので足し、スレッドのない会話にはスレッドを1つ作って、発言をそこに移す(2回目からは何もしない)
   （db に 「ALTER TABLE 発言 ADD COLUMN スレッド INTEGER REFERENCES スレッド(番号) ON DELETE CASCADE」 を SQLite実行する） を 試行する
   db に 移しの文 を SQLite実行する
   db を 見本準備する
   以上です
 ただし 表の文 とは 「PRAGMA journal_mode = WAL;」
-    + 「CREATE TABLE IF NOT EXISTS 会話 (番号 INTEGER PRIMARY KEY, 題 TEXT NOT NULL, モデル TEXT NOT NULL, 指示 TEXT NOT NULL DEFAULT '', 温度 REAL NOT NULL DEFAULT -1, 網 INTEGER NOT NULL DEFAULT 0, 倉 TEXT NOT NULL DEFAULT '', メモ TEXT NOT NULL DEFAULT '', モード TEXT NOT NULL DEFAULT '会話', 作成 REAL NOT NULL, 更新 REAL NOT NULL);」
-    + 「CREATE TABLE IF NOT EXISTS スレッド (番号 INTEGER PRIMARY KEY, 会話 INTEGER NOT NULL REFERENCES 会話(番号) ON DELETE CASCADE, 題 TEXT NOT NULL DEFAULT '', 作成 REAL NOT NULL, 更新 REAL NOT NULL);」
+    + 「CREATE TABLE IF NOT EXISTS 会話 (番号 INTEGER PRIMARY KEY, 題 TEXT NOT NULL, モデル TEXT NOT NULL, 指示 TEXT NOT NULL DEFAULT '', 温度 REAL NOT NULL DEFAULT -1, 網 INTEGER NOT NULL DEFAULT 0, 倉 TEXT NOT NULL DEFAULT '', メモ TEXT NOT NULL DEFAULT '', モード TEXT NOT NULL DEFAULT '会話', 文脈 INTEGER NOT NULL DEFAULT 0, 作成 REAL NOT NULL, 更新 REAL NOT NULL);」
+    + 「CREATE TABLE IF NOT EXISTS スレッド (番号 INTEGER PRIMARY KEY, 会話 INTEGER NOT NULL REFERENCES 会話(番号) ON DELETE CASCADE, 題 TEXT NOT NULL DEFAULT '', 送語数 INTEGER NOT NULL DEFAULT 0, 送推定 INTEGER NOT NULL DEFAULT 0, 作成 REAL NOT NULL, 更新 REAL NOT NULL);」
     + 「CREATE INDEX IF NOT EXISTS スレッド_会話 ON スレッド (会話, 更新);」
     + 「CREATE TABLE IF NOT EXISTS 発言 (番号 INTEGER PRIMARY KEY, 会話 INTEGER NOT NULL REFERENCES 会話(番号) ON DELETE CASCADE, スレッド INTEGER REFERENCES スレッド(番号) ON DELETE CASCADE, 役 TEXT NOT NULL, 内容 TEXT NOT NULL, 作成 REAL NOT NULL);」
     + 「CREATE INDEX IF NOT EXISTS 発言_会話 ON 発言 (会話, 番号);」
@@ -140,7 +147,7 @@ SQL値 の リスト を 検索項目にする は JSON を 返す
 # 番号の会話(なければ 無)
 SQLite接続 から 数 を 会話取得する は 会話 の 有無 を 返す 入出力動作
 db から 番号 を 会話取得する とは 以下の入出力手順です
-  行群 とは db に 「SELECT 番号, 題, モデル, 指示, 温度, 網, 倉, メモ, モード FROM 会話 WHERE 番号 = ?」 を （（番号 の SQL数） を 空 に 挿入する） で SQLite差込問合した 結果
+  行群 とは db に 「SELECT 番号, 題, モデル, 指示, 温度, 網, 倉, メモ, モード, 文脈 FROM 会話 WHERE 番号 = ?」 を （（番号 の SQL数） を 空 に 挿入する） で SQLite差込問合した 結果
   行群 を 会話行にして 結果にする
   以上です
 
@@ -151,7 +158,7 @@ SQL値 の リスト の リスト を 会話行にする は 会話 の 有無 
       モデル は （行 から 3 を 番目取得して 値文字列にする） で 指示 は （行 から 4 を 番目取得して 値文字列にする） で
       温度 は （行 から 5 を 番目取得して 値数にする） で 網 は （行 から 6 を 番目取得して 値数にする） で
       倉 は （行 から 7 を 番目取得して 値文字列にする） で メモ は （行 から 8 を 番目取得して 値文字列にする） で
-      モード は （行 から 9 を 番目取得して モード値にする） の 会話） の 有
+      モード は （行 から 9 を 番目取得して モード値にする） で 文脈 は （行 から 10 を 番目取得して 値数にする） の 会話） の 有
 
 # スレッドの発言(古い順)。番号 はスレッドの番号。添付は目録だけ(中身は「」)
 SQLite接続 から 数 を 発言一覧取得する は 発言 の リスト を 返す 入出力動作
@@ -195,12 +202,12 @@ v を モード値にする とは （v を 値文字列にする） を モー�
 文字列 を モード確認する は 文字列 を 返す
 m を モード確認する とは もし m = 「コーディング」 ならば m そうでなければ 「会話」
 
-# 題・モデル・指示・温度・網・倉・メモ・モードを書きかえる(モードを変えても決まりは付け直さない。付け直すのは モード変更する)
+# 題・モデル・指示・温度・網・倉・メモ・モード・文脈を書きかえる(モードを変えても決まりは付け直さない。付け直すのは モード変更する)
 SQLite接続 に 会話 を 会話更新する は 数 を 返す 入出力動作
 db に c を 会話更新する とは
-  db に 「UPDATE 会話 SET 題 = ?, モデル = ?, 指示 = ?, 温度 = ?, 網 = ?, 倉 = ?, メモ = ?, モード = ? WHERE 番号 = ?」 を （（c の 題 の SQL文字列） と （c の モデル の SQL文字列） と （c の 指示 の SQL文字列） と （c の 温度 の SQL数） と
+  db に 「UPDATE 会話 SET 題 = ?, モデル = ?, 指示 = ?, 温度 = ?, 網 = ?, 倉 = ?, メモ = ?, モード = ?, 文脈 = ? WHERE 番号 = ?」 を （（c の 題 の SQL文字列） と （c の モデル の SQL文字列） と （c の 指示 の SQL文字列） と （c の 温度 の SQL数） と
       （c の 網 の SQL数） と （c の 倉 の SQL文字列） と （c の メモ の SQL文字列） と （（c の モード を モード確認する） の SQL文字列） と
-      （c の 番号 の SQL数）） で SQLite差込実行する
+      （c の 文脈 の SQL数） と （c の 番号 の SQL数）） で SQLite差込実行する
 
 # 会話のモードを 新 に変え、決まりを付け直す: 前のモードの場面の決まりを外し、新しいモードの場面の決まりを足す
 # (いつもの決まりと、手で付けた場面のない決まりはそのまま)。同じモードなら何もしない
@@ -271,6 +278,22 @@ SQL値 の リスト を スレッド項目にする は JSON を 返す
   （（「id」 と （（行 から 1 を 番目取得して 値数にする） の JSON数） の JSON項目） と
       （「title」 と （（行 から 2 を 番目取得して 値文字列にする） の JSON文字列） の JSON項目） と
       （「updated」 と （（行 から 3 を 番目取得して 値数にする） の JSON数） の JSON項目）） の JSON物
+
+# スレッドの前の答えで送った量(なければ 0 と 0)
+SQLite接続 から 数 を 送量取得する は 送量 を 返す 入出力動作
+db から 番号 を 送量取得する とは 以下の入出力手順です
+  行群 とは db に 「SELECT 送語数, 送推定 FROM スレッド WHERE 番号 = ?」 を （（番号 の SQL数） を 空 に 挿入する） で SQLite差込問合した 結果
+  行群 を 送量行にして 結果にする
+  以上です
+
+SQL値 の リスト の リスト を 送量行にする は 送量 を 返す
+空 を 送量行にする とは 語数 は 0 で 推定 は 0 の 送量
+（先頭 は 行 で 残り は 他） を 送量行にする とは 語数 は （行 から 1 を 番目取得して 値数にする） で 推定 は （行 から 2 を 番目取得して 値数にする） の 送量
+
+# 答えの終わりに、送った量をしまう(次に送る前の見積もりを合わせるため)
+SQLite接続 に 数 を 送量 で 送量記録する は 数 を 返す 入出力動作
+db に 番号 を q で 送量記録する とは
+  db に 「UPDATE スレッド SET 送語数 = ?, 送推定 = ? WHERE 番号 = ?」 を （（q の 語数 の SQL数） と （q の 推定 の SQL数） と （番号 の SQL数）） で SQLite差込実行する
 
 # スレッドの題を変える
 SQLite接続 に 数 を 文字列 で スレッド題更新する は 数 を 返す 入出力動作
@@ -471,7 +494,7 @@ a を 添付JSONにする とは
       （「name」 と （a の 名前 の JSON文字列） の JSON項目） と （「type」 と （a の MIME の JSON文字列） の JSON項目） と
       （「pages」 と （a の 頁 の JSON数） の JSON項目） と （「chars」 と （a の 字数 の JSON数） の JSON項目）） の JSON物
 
-# 会話の中身: {"id":…,"title":…,"model":…,"system":…,"temperature":…,"network":真偽,"repos":[{"repo":…,"write":真偽}, …],"memo":…,"rules":[決まりの番号, …],"threads":[…],"mode":"会話"か"コーディング"}
+# 会話の中身: {"id":…,"title":…,"model":…,"system":…,"temperature":…,"network":真偽,"repos":[{"repo":…,"write":真偽}, …],"memo":…,"rules":[決まりの番号, …],"threads":[…],"mode":"会話"か"コーディング","context":文脈の長さ(0 なら Ollama の既定)}
 # threads は スレッド一覧取得した JSON。発言はスレッドの中身で読む。決番群 は付けた決まりの番号(付けた順)
 会話 を JSON で 数 の リスト から 会話JSONにする は JSON を 返す
 c を 筋群 で 決番群 から 会話JSONにする とは
@@ -480,7 +503,7 @@ c を 筋群 で 決番群 から 会話JSONにする とは
       （「temperature」 と （c の 温度 の JSON数） の JSON項目） と （「network」 と （（c の 網 = 1） の JSON真偽） の JSON項目） と
       （「repos」 と （c の 倉 を 倉JSONにする） の JSON項目） と （「memo」 と （c の メモ の JSON文字列） の JSON項目） と
       （「rules」 と （（決番群 の それぞれ を JSON数にする） の JSON配列） の JSON項目） と （「threads」 と 筋群 の JSON項目） と
-      （「mode」 と （c の モード の JSON文字列） の JSON項目）） の JSON物
+      （「mode」 と （c の モード の JSON文字列） の JSON項目） と （「context」 と （c の 文脈 の JSON数） の JSON項目）） の JSON物
 
 数 を JSON数にする は JSON を 返す
 n を JSON数にする とは n の JSON数
@@ -505,4 +528,4 @@ v を 配列確認する とは 空 の JSON配列
 倉JSONにする と 配列確認する と 値文字列にする と 値数にする と 型逃避する と 検索項目にする と 一覧項目にする と 会話行にする と
     発言行にする と 添付行にする と 中身値にする と 発言群読取する と 添付群追加する と スレッド行にする と スレッド項目にする と
     先頭数にする と 見本作成する と 印数にする と 決まり項目にする と 決まり行にする と 決まり有無にする と 決まり順挿入する と
-    JSON数にする と モード値にする と モード付替する と 場面名にする と 見本場面設定する は 非公開とする
+    JSON数にする と モード値にする と モード付替する と 送量行にする と 場面名にする と 見本場面設定する は 非公開とする

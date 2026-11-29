@@ -49,6 +49,7 @@ jobs:
           node 道具/道試験.js
           node 道具/頁試験.js
           node 道具/通知試験.js
+          node 道具/文脈試験.js
       - name: 偽の Ollama を相手に動かす
         run: |
           ~/go/bin/kumu 作る
@@ -148,6 +149,18 @@ jobs:
           curl -s -X POST -d '{"role":"user","content":"メモは"}' $B/api/conversations/1/messages > /dev/null
           curl -s -X POST -d '{"conversation":1}' $B/api/chat > 出力/メモ答え
           grep -o '"content":"[^"]*"' 出力/メモ答え | sed 's/"content":"//; s/"$//' | tr -d '\n' | grep -F '[指示: 短く\n\n## これまでのスレッドで分かったこと\n\n枝は ohanashi/x]'
+          # 文脈の長さ: 決めていなければ num_ctx を送らず、Ollama の既定(4096)を使うと知らせる。決めると num_ctx を送る。
+          # /context は次に送る量の見積もり(前の答えで送ったトークンの数を覚えている)と、モデルの上限(偽は 4096)
+          grep -F '{"context":{"limit":4096}}' 出力/メモ答え
+          curl -s $B/api/threads/1/context | tee 出力/文脈 | grep -F '{"limit":4096,"set":0,"default":4096,"max":4096,"estimate":'
+          grep -vF '"prompt":0}' 出力/文脈
+          curl -s -X PUT -d '{"context":8192}' $B/api/conversations/1 | grep -F '"context":8192}'
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat > 出力/文脈答え
+          grep -F '{"context":{"limit":8192}}' 出力/文脈答え
+          grep -o '"content":"[^"]*"' 出力/文脈答え | sed 's/"content":"//; s/"$//' | tr -d '\n' | grep -F '[文脈: 8192]'
+          curl -s $B/api/threads/1/context | grep -F '{"limit":8192,"set":8192,"default":4096,'
+          curl -s -X PUT -d '{"context":0}' $B/api/conversations/1 | grep -F '"context":0}'
+          curl -s -o /dev/null -w '%{http_code}\n' $B/api/threads/999/context | grep -x 404
           # 決まり: はじめに見本が1つある。会話に付けると、見出しを付けて指示の前に届く。直すと次の答えから効く
           curl -s $B/api/rules | grep -F '[{"id":1,"name":"コードを書くときの決まり","default":false,'
           curl -s -X POST -d '{"name":"敬語","content":"です・ます で答える"}' $B/api/rules | grep -F '{"id":2,"name":"敬語","content":"です・ます で答える","default":false,"scene":""}'

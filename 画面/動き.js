@@ -18,6 +18,8 @@
 // サーバーは、付けた決まりと会話の指示を1つの指示(system)にまとめて送ります。砂場か GitHub を使う答えでは、
 // 作業フォルダのリポジトリの OHANASHI.md・AGENTS.md・CLAUDE.md も読み、読んだときは {"notice":…} で知らせます。
 // 画面を見ていない間に答えが終わったら、タブの題の頭に「✅ 」(失敗は「⚠️ 」)を付け、⚙ で入れていればブラウザの通知も出します(通知.js)。
+// 答えを流す前に {"context":{"limit":…}}(使う文脈の長さ)が届きます。入力欄の下には、次に送る量の見積もり
+// (api/threads/番号/context に、書いている問いと添えるものを足す)を、文脈の長さと比べて出します(文脈.js)。
 
 const $ = (id) => document.getElementById(id);
 const 会話欄 = $("会話");
@@ -50,6 +52,8 @@ let モデル手動 = false; // まだ会話を作っていないときに、モ
 let ウェブ可 = false;   // ウェブ検索が使えるか(モデル帳を調べ直せるか)
 let 題印 = "";         // タブの題の頭の印(「✅ 」など)。見ていない間に答えが終わったら付け、見たら外す
 let 出した通知 = [];    // 出しているブラウザの通知。見たら閉じる
+let 文脈量 = null;      // 開いているスレッドの文脈 {limit, set, default, max, estimate, prompt}(api/threads/番号/context)
+let 既定文脈 = 4096;    // Ollama の既定の文脈の長さ(サーバーの --ollama-context。文脈量 を読んだら合わせる)
 
 // --- サーバーとのやりとり ---
 
@@ -144,6 +148,7 @@ async function モデルを変える(名) {
   保存する("モデル", 名);
   添付欄表示();
   if (今) 今 = await API(`conversations/${今.id}`, "PUT", { model: 名 });
+  文脈読込();
   const 前の画像 = 筋 && 筋.messages.some((m) => (m.attachments || []).some((a) => a.kind === "image"));
   if (前の画像 && 画像を読めない(名)) 知らせる(`${名} は画像を読めません。このスレッドの前の画像は読まれません(名前だけが伝わります)。`, "案内");
 }
@@ -433,6 +438,7 @@ function 表示し直す() {
   作り直しボタン付け();
   下へ();
   本文に印付け();
+  文脈読込();
 }
 
 function 下へ() { 会話欄.scrollTop = 会話欄.scrollHeight; }
@@ -739,6 +745,7 @@ function 設定欄表示() {
   $("砂場網").checked = 今 ? 今.network : false;
   $("メモ").value = 今 ? (今.memo || "") : "";
   メモ字数表示();
+  文脈選択表示();
   倉一覧表示();
   決まり一覧表示();
 }
@@ -751,13 +758,64 @@ function メモ字数表示() {
 }
 
 function 設定の値() {
-  return { system: $("指示").value, temperature: $("温度既定").checked ? -1 : Number($("温度").value), network: $("砂場網").checked, memo: $("メモ").value };
+  return { system: $("指示").value, temperature: $("温度既定").checked ? -1 : Number($("温度").value), network: $("砂場網").checked, memo: $("メモ").value,
+    context: Number($("文脈長").value) || 0 };
 }
 
 async function 設定保存() {
   if (!今 || $("メモ").value.length > メモ上限) return;
   try { 今 = await API(`conversations/${今.id}`, "PUT", 設定の値()); }
   catch (e) { 知らせる(`設定を保存できませんでした(${e.message})`); }
+  文脈読込();
+}
+
+// --- 文脈の長さ ---
+// Ollama は文脈(num_ctx)に入りきらない前の発言を黙って捨てる。⚙ で会話ごとに長さを選べ(0 は Ollama の既定)、
+// 入力欄の下に、次に送る量の見積もりを出す
+
+async function 文脈読込() {
+  const 番号 = 筋 && 筋.id;
+  let j = null;
+  if (番号) { try { j = await API(`threads/${番号}/context`); } catch { /* 出さない */ } }
+  if ((筋 && 筋.id) !== 番号) return; // 読んでいる間にほかのスレッドを開いた
+  文脈量 = j;
+  if (j) 既定文脈 = j.default;
+  文脈表示();
+  文脈選択表示();
+}
+
+function 文脈上限() { return 文脈量 ? 文脈量.limit : (今 && 今.context) || 既定文脈; }
+
+// 今のモデルの文脈の上限(モデル帳。分からなければ 0)
+function モデル文脈上限() {
+  if (文脈量 && 文脈量.max) return 文脈量.max;
+  const m = 帳.find((x) => x.name === モデル欄.value);
+  return m ? m.context || 0 : 0;
+}
+
+function 文脈表示() {
+  const 欄 = $("文脈欄");
+  if (!文脈量) { 欄.hidden = true; return; }
+  const 待ち = typeof 添付待ち === "undefined" ? [] : 添付待ち;
+  const 量 = 文脈量.estimate + 文脈.語数見積もり(文欄.value) + 文脈.添付見積もり(待ち);
+  const 上限 = 文脈量.limit;
+  const 段 = 文脈.段にする(量, 上限);
+  欄.hidden = false;
+  欄.dataset.段 = 段;
+  $("文脈字").textContent = 文脈.目盛り文(量, 上限) + (段 === "超え" ? "。入りきらないので、前の発言が読まれません" : "");
+  $("文脈棒中").style.width = `${Math.min(100, (量 / 上限) * 100)}%`;
+  欄.title = "次に送る量の見積もり(指示・決まり・メモ・このスレッドの発言・書いている問い・添えるもの)と、文脈の長さ。"
+    + (文脈量.set ? "" : "長さは ⚙ の「文脈の長さ」で変えられます。");
+}
+
+function 文脈選択表示() {
+  const 欄 = $("文脈長");
+  const 値 = 今 ? (今.context || 0) : Number(欄.value) || 0;
+  const 最大 = モデル文脈上限();
+  欄.replaceChildren(...文脈.選択肢(既定文脈, 最大, 値).map((o) => Object.assign(document.createElement("option"), { value: o.値, textContent: o.字 })));
+  欄.value = String(値);
+  $("文脈案内").textContent = "長くすると前の発言まで読めますが、メモリを多く使い、答えはじめるまで遅くなります(変えると Ollama がモデルを読み込み直します)。"
+    + (最大 ? `このモデルの上限は ${文脈.数表示(最大)} です。` : "");
 }
 
 // 答え(途中経過を除く)を会話のメモの終わりに足して保存し、⚙ を開いて見せる
@@ -790,6 +848,7 @@ $("温度").addEventListener("change", 設定保存);
 $("砂場網").addEventListener("change", 設定保存);
 $("メモ").addEventListener("input", メモ字数表示);
 $("メモ").addEventListener("change", 設定保存);
+$("文脈長").addEventListener("change", 設定保存);
 
 // --- 決まり ---
 // 決まりは会話ごとではなく、しまっておいて、いくつでも会話に付けられる。直すと、付けている会話の次の答えから効く
@@ -1031,7 +1090,7 @@ function 送受中にする(中) {
 async function 答えてもらう() {
   const el = 発言を足す("assistant", "");
   el.classList.add("待ち");
-  let 答え = "", 考え = "", 誤り = "", 統計 = null, 描く予定 = false, 出典 = [], 待つ = true;
+  let 答え = "", 考え = "", 誤り = "", 統計 = null, 描く予定 = false, 出典 = [], 待つ = true, 上限 = 文脈上限();
   const ウェブ = ウェブ中(), 砂場 = 砂場中();
   // 今していること。道具を使っている間は、畳んだ途中経過の題に出す
   let 様子 = !ウェブ && 砂場 ? "💻 砂場を用意しています…" : "";
@@ -1056,6 +1115,7 @@ async function 答えてもらう() {
     if (通知.thinking) 考え += 通知.thinking.replace(/\u2063/g, "");
     if (通知.error) 誤り = 通知.error;
     if (通知.stats) 統計 = 通知.stats;
+    if (通知.context) 上限 = 通知.context.limit;
     if (通知.sources) { 出典 = 通知.sources; 調べ欄.textContent = `🌐 ウェブの ${出典.length} 件を読みました`; }
     if (通知.notice) 調べ欄.textContent = `${通知.notice}`;
     if (通知.running) 様子 = /^(🐙|🔍|🌐)/u.test(通知.running) ? 通知.running : `💻 動かしています: ${通知.running}`;
@@ -1092,7 +1152,7 @@ async function 答えてもらう() {
     if (統計 && 統計.seconds > 0) 印.textContent = `${統計.tokens} トークン · ${(統計.tokens / 統計.seconds).toFixed(1)} トークン/秒`;
     if (止めた) 印.textContent = "止めました";
     el.querySelector(".道具").append(印);
-    if (統計 && 統計.prompt) 長さを知らせる(番号, 統計.prompt);
+    if (統計 && 統計.prompt) 長さを知らせる(番号, 統計.prompt, 上限);
   } else {
     el.remove();
   }
@@ -1102,35 +1162,43 @@ async function 答えてもらう() {
   終わりを知らせる({ 題, 答え, 誤り, 止めた, 会話: 会話番号, スレッド: 番号 });
   await 会話読み直す();
   一覧読込();
+  文脈読込();
   文欄.focus();
 }
 
 // --- スレッドが長くなったら、まとめて新しいスレッドへ ---
-// Ollama が答えの終わりに返す、送った文のトークンの数(stats.prompt)で、スレッドの長さを見る。
-// モデルの文脈の長さはまだ分からないので、多くのモデルで使える 8192 を目安にする
+// Ollama が答えの終わりに返す、送った文のトークンの数(stats.prompt)を、使った文脈の長さ(上限。{"context"} で届く)と比べる。
+// 半分を超えたら新しいスレッドを勧め、ほぼいっぱいなら(Ollama が前を捨てたあとの数なので)前が読まれていないと知らせる
 
-const 文脈目安 = 8192;
-
-function 長さを知らせる(番号, 送った) {
-  if (!筋 || 筋.id !== 番号 || 送った < 文脈目安 / 2) return;
-  const 超え = 送った >= 文脈目安;
+function 長さを知らせる(番号, 送った, 上限) {
+  if (!筋 || 筋.id !== 番号 || 送った < 上限 / 2) return;
+  const 超え = 文脈.切られたらしい(送った, 上限);
   if (!超え && 保存値(`長さ知らせ済:${番号}`, "") === "1") return; // 閉じたら、そのスレッドでは出さない(超えたときは出す)
   会話欄.querySelectorAll(".長さ知らせ").forEach((x) => x.remove());
   const el = document.createElement("div");
   el.className = "長さ知らせ" + (超え ? " 超え" : "");
   const 文 = document.createElement("div");
   文.textContent = 超え
-    ? `送った文が約 ${送った} トークンになり、モデルの文脈(多くは ${文脈目安})を超えているかもしれません。前の発言の一部が読まれていないおそれがあります。まとめて新しいスレッドで続けてください。`
-    : `このスレッドは長くなりました(送った文 約 ${送った} トークン)。新しいスレッドにすると速くなり、前の話に引きずられにくくなります。`;
+    ? `送った文が約 ${文脈.数表示(送った)} トークンで、文脈の長さ(${文脈.数表示(上限)})いっぱいです。前の発言の一部が読まれていないおそれがあります。まとめて新しいスレッドで続けるか、⚙ で文脈を長くしてください。`
+    : `このスレッドは長くなりました(送った文 約 ${文脈.数表示(送った)} / ${文脈.数表示(上限)} トークン)。新しいスレッドにすると速くなり、前の話に引きずられにくくなります。`;
   const 行 = document.createElement("div");
   行.className = "行";
   const ボタン = (字, 動き) => { const b = document.createElement("button"); b.type = "button"; b.className = "小"; b.textContent = 字; b.addEventListener("click", 動き); 行.append(b); return b; };
   ボタン("📝 まとめて新しいスレッドへ", () => { el.remove(); まとめる(); });
   ボタン("＋ 新しいスレッドへ", () => { el.remove(); 新スレッド(); });
+  if (超え && モデル文脈上限() > 上限) ボタン("📏 文脈を長くする", () => { el.remove(); 文脈を長くする(); });
   ボタン("閉じる", () => { el.remove(); 保存する(`長さ知らせ済:${番号}`, "1"); });
   el.append(文, 行);
   会話欄.append(el);
   下へ();
+}
+
+// ⚙ を開いて、文脈の長さを選ぶところを見せる
+function 文脈を長くする() {
+  $("設定欄").hidden = false;
+  $("設定開く").setAttribute("aria-expanded", "true");
+  $("文脈長").scrollIntoView({ block: "center" });
+  $("文脈長").focus();
 }
 
 // モデルにスレッドをまとめてもらい、直してから、新しいスレッドの頭に置くか、メモに足して新しいスレッドへ移る
@@ -1217,7 +1285,7 @@ async function 送る() {
       if (!モデル欄.value) { 知らせる("モデルを選んでください。"); return; }
       今 = await API("conversations", "POST", { model: モデル欄.value, mode: 新規モード, rules: 今の決まり() });
       新規決まり = null;
-      if ($("指示").value || !$("温度既定").checked || $("砂場網").checked || $("メモ").value || 新規倉.length) 今 = await API(`conversations/${今.id}`, "PUT", { ...設定の値(), repos: 新規倉 });
+      if ($("指示").value || !$("温度既定").checked || $("砂場網").checked || $("メモ").value || Number($("文脈長").value) || 新規倉.length) 今 = await API(`conversations/${今.id}`, "PUT", { ...設定の値(), repos: 新規倉 });
       新規倉 = [];
       筋 = await API(`threads/${今.threads[0].id}`);
       history.replaceState(null, "", 道を作る(今.id, 筋.id));
@@ -1327,7 +1395,7 @@ function 文欄高さ() {
 }
 
 $("入力欄").addEventListener("submit", (e) => { e.preventDefault(); 送る(); });
-文欄.addEventListener("input", 文欄高さ);
+文欄.addEventListener("input", () => { 文欄高さ(); 文脈表示(); });
 文欄.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !変換中(e)) { e.preventDefault(); 送る(); }
 });

@@ -53,6 +53,7 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | 引数 | 意味 | 既定 |
 |---|---|---|
 | `--ollama URL` | Ollama の場所 | 環境変数 `OLLAMA_HOST`、なければ `http://localhost:11434` |
+| `--ollama-context トークン` | 会話で文脈の長さを決めていないときに Ollama が使う文脈の長さ(Ollama の側で変えたときに合わせる) | 環境変数 `OLLAMA_CONTEXT_LENGTH`、なければ 4096 |
 | `--listen アドレス` | 画面を開くアドレス(`0.0.0.0` ならほかの機械からも開ける) | `127.0.0.1`(同じ機械の中からだけ) |
 | `--port ポート` | 画面を開くポート | 8080 |
 | `--db ファイル` | 会話をしまう SQLite のファイル | `ohanashi.db` |
@@ -151,6 +152,15 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 - 添える文は、1つの問いで合わせて 10 万字まで。8000 字を超えると、モデルの文脈に入りきらないかもしれないと知らせます
 
 送った問いの下には、画像を小さく、PDF などを「📄 報告.pdf(12 ページ・3.4 万字)」の札で出します。押すと、画像そのものや取り出した文を開けます。添えたものは会話帳にしまい、そのスレッドで続けて聞いても、毎回モデルに送り直します(Ollama は前の画像を覚えていないため)。
+
+### 文脈の長さを見る・変える
+
+モデルが一度に読める長さ(文脈。Ollama の `num_ctx`)には限りがあり、入りきらないと、Ollama は前の発言を黙って捨てます。入力欄の下の「📏 約 1,234 / 4,096 トークン(30%)」は、次に送る量(指示・決まり・メモ・このスレッドの発言・書いている問い・添えるもの)の見積もりと、文脈の長さです。
+
+- 75% を超えると色が変わり、100% を超えると「入りきらないので、前の発言が読まれません」と出ます。送ることはできます
+- 答えのあとに、送った量が文脈の半分を超えていたら「このスレッドは長くなりました」、ほぼいっぱいなら前の発言が読まれていないおそれがあると出します
+- ⚙ の「📏 文脈の長さ(num_ctx)」で、会話ごとに長さを選べます(モデルの上限まで)。「Ollama の既定」なら `num_ctx` を送りません。長くすると前の発言まで読めますが、メモリを多く使い、答えはじめるまで遅くなります
+- Ollama の側で既定の長さを変えている(`OLLAMA_CONTEXT_LENGTH` など)ときは、`--ollama-context` か `OLLAMA_CONTEXT_LENGTH` で同じ長さを渡すと、目盛りが合います
 
 ### ウェブで調べる
 
@@ -290,6 +300,7 @@ node 道具/書式試験.js        # 画面の Markdown の変換の試験
 node 道具/道試験.js          # 画面の道(#会話/スレッド)の試験
 node 道具/頁試験.js          # PDF の文字のないページを画像にするところの試験
 node 道具/通知試験.js        # 答えが終わったときの通知の中身とタブの題の印の試験
+node 道具/文脈試験.js        # 文脈の長さの目盛り(見積もり・段・選択肢)の試験
 ```
 
 本物の LLM の代わりに、決まった答えを返す偽の Ollama([道具/偽Ollama.suru](道具/偽Ollama.suru))で、全部を動かして確かめられます。
@@ -301,7 +312,7 @@ OLLAMA_API_KEY=試し鍵 kumu 実行 -- --ollama http://localhost:11435 --web-se
 kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435   # SearXNG で試す
 ```
 
-偽の Ollama は、最後の発言に「おうむ返し: 」を付けて1文字ずつ返します。モデル「偽-考える」は先に考えを流し、「書式」を含む問いには Markdown の見本を返します。`/api/web_search` は、キーが `試し鍵` なら問いを題に入れた2つの結果を返し、`/search?q=…&format=json` は SearXNG のふりをして6つの結果を返します。検索の結果を受け取ったモデルは答えの終わりに「 [検索あり]」を付けます。ウェブの道具を渡されて「調べて」を受けると「天気」の `web_search` を呼び、「ページも読んで」なら続けて自分の宛先の `web_fetch`(断られる)を呼びます。GitHub の道具を渡されて「GitHub」を含む問いを受けると `o/r` の `README.md` を読み、「issue を作って」なら `o/r` に issue を作り、「issue を閉じて」なら `o/r` の #1 を閉じ、「clone して」「push して」「main に push して」「PR を作って」でそれぞれの道具を呼び、砂場の道具を渡されて「決まりを置いて」を受けると、`run` でリポジトリ `/work/q` と `OHANASHI.md` を作ります。指示(system)が届いていれば、答えの終わりに「 [指示: …]」と付けます。「発言の数」を含む問いには届いた問いの数(「 [問い 2]」)を付け、スレッドのまとめの問いには「まとめ: 発言 N 個」を返します。終わりの `prompt_eval_count` は、届いた発言の JSON の文字の数です。偽の Ollama は GitHub の API のふりもします(`--github-api http://localhost:11435`、鍵は `試し鍵`)。GitHub Actions では、これを相手に curl と Node の WebSocket で確かめています([.github/workflows/試験.yml](.github/workflows/試験.yml))。
+偽の Ollama は、最後の発言に「おうむ返し: 」を付けて1文字ずつ返します。モデル「偽-考える」は先に考えを流し、「書式」を含む問いには Markdown の見本を返します。`/api/web_search` は、キーが `試し鍵` なら問いを題に入れた2つの結果を返し、`/search?q=…&format=json` は SearXNG のふりをして6つの結果を返します。検索の結果を受け取ったモデルは答えの終わりに「 [検索あり]」を付けます。ウェブの道具を渡されて「調べて」を受けると「天気」の `web_search` を呼び、「ページも読んで」なら続けて自分の宛先の `web_fetch`(断られる)を呼びます。GitHub の道具を渡されて「GitHub」を含む問いを受けると `o/r` の `README.md` を読み、「issue を作って」なら `o/r` に issue を作り、「issue を閉じて」なら `o/r` の #1 を閉じ、「clone して」「push して」「main に push して」「PR を作って」でそれぞれの道具を呼び、砂場の道具を渡されて「決まりを置いて」を受けると、`run` でリポジトリ `/work/q` と `OHANASHI.md` を作ります。指示(system)が届いていれば、答えの終わりに「 [指示: …]」と付け、文脈の長さ(`num_ctx`)が届いていれば「 [文脈: …]」と付けます。「発言の数」を含む問いには届いた問いの数(「 [問い 2]」)を付け、スレッドのまとめの問いには「まとめ: 発言 N 個」を返します。終わりの `prompt_eval_count` は、届いた発言の JSON の文字の数です。偽の Ollama は GitHub の API のふりもします(`--github-api http://localhost:11435`、鍵は `試し鍵`)。GitHub Actions では、これを相手に curl と Node の WebSocket で確かめています([.github/workflows/試験.yml](.github/workflows/試験.yml))。
 
 ## 作り
 
@@ -309,7 +320,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 |---|---|
 | [本体.suru](本体.suru) | サーバー。道ごとの答え、WebSocket、Ollama の答えをブラウザへ流すところ |
 | [会話帳.suru](会話帳.suru) | 会話とスレッドと発言を SQLite にしまう |
-| [詰替.suru](詰替.suru) | 会話帳の会話と発言を、Ollama のライブラリの発言と依頼にする |
+| [詰替.suru](詰替.suru) | 会話帳の会話と発言を、Ollama のライブラリの発言と依頼にする。送る量(トークン)を見積もる |
 | [ウェブ検索.suru](ウェブ検索.suru) | SearXNG か Ollama の web 検索 API で調べて、モデルに渡す指示と出典にする |
 | [ウェブ道具.suru](ウェブ道具.suru) | モデルが自分でウェブを調べる道具(`web_search`・`web_fetch`): ページを読む・HTML から文字を取り出す・ローカルの宛先を断る |
 | [砂場.suru](砂場.suru) | 砂場(Docker のコンテナ)を作り、モデルの道具の呼び出しを行う |
@@ -320,7 +331,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [GitHub作業.suru](GitHub作業.suru) | 砂場の作業フォルダに clone し、変えたものを commit して push する道具(git は手元で動かす) |
 | [設定.suru](設定.suru) | 起動の引数と `OLLAMA_HOST`・`OLLAMA_API_KEY`・`SEARXNG_URL`・`GITHUB_TOKEN` |
 | [起動.sh](起動.sh) | 作って動かし、画面から頼まれたときや新しいコミットがあるときに更新して動かし直す |
-| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身) |
+| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | PDF の文を取り出す [pdf.js](https://github.com/mozilla/pdf.js)(pdfjs-dist 4.10.38 の `legacy/build/pdf.min.mjs`・`pdf.worker.min.mjs` と `cmaps/`。Apache-2.0、[LICENSE](画面/外/pdfjs/LICENSE)) |
 
 依存は [suru-lang/http](https://github.com/suru-lang/http)(HTTP・WebSocket・HTTP と HTTPS のクライアント)と [suru-lang/sqlite](https://github.com/suru-lang/sqlite) と [suru-lang/github](https://github.com/suru-lang/github)(GitHub の API)と [suru-lang/ollama](https://github.com/suru-lang/ollama)(Ollama の API)です。
@@ -337,7 +348,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `GET /api/conversations` | 会話の一覧(新しく話した順。`"threads"` はスレッドの数) |
 | `POST /api/search` | 題か発言に言葉を含むスレッド `{"q":…}` → `[{"id":会話,"thread":スレッド,"title":…,"threadTitle":…,"snippet":…}, …]` |
 | `POST /api/conversations` | 会話を1つ目のスレッドといっしょに作る `{"model":…,"mode":"会話"か"コーディング","rules":[決まりの番号, …]}`(`rules` を省くと、既定の決まりとモードの場面の決まりを付ける。`model` を省くと、モデル帳のおすすめ) |
-| `GET・PUT・DELETE /api/conversations/番号` | 会話の中身(設定と `"threads":[{"id":…,"title":…,"updated":…}]`)を読む・題とモデルと指示と温度と砂場のネットワーク(`"network":真偽`)と GitHub のリポジトリ(`"repos":[{"repo":…,"write":真偽}]`)とメモ(`"memo":…`、8000 文字まで)とモード(`"mode":…`、変えると場面の決まりを付け直す)と付ける決まり(`"rules":[決まりの番号, …]`、この順にまとめる)を変える・消す(スレッドと発言も消える) |
+| `GET・PUT・DELETE /api/conversations/番号` | 会話の中身(設定と `"threads":[{"id":…,"title":…,"updated":…}]`)を読む・題とモデルと指示と温度と砂場のネットワーク(`"network":真偽`)と GitHub のリポジトリ(`"repos":[{"repo":…,"write":真偽}]`)とメモ(`"memo":…`、8000 文字まで)とモード(`"mode":…`、変えると場面の決まりを付け直す)と付ける決まり(`"rules":[決まりの番号, …]`、この順にまとめる)と文脈の長さ(`"context":トークン`、0 なら Ollama の既定)を変える・消す(スレッドと発言も消える) |
 | `GET・POST /api/rules` | 決まりの一覧 `[{"id":…,"name":…,"default":真偽,"length":文字数,"updated":…,"uses":付けている会話の数,"scene":場面}, …]`・決まりを作る `{"name":…,"content":…,"scene":""か"いつも"か"会話"か"コーディング"}`(前の `"default":真偽` も使える)(名前は 100 文字、中身は 8000 文字まで) |
 | `GET・PUT・DELETE /api/rules/番号` | 決まりの中身 `{"id":…,"name":…,"content":…,"default":真偽,"scene":…}` を読む・変える(本文にある項目だけ)・消す(付けている会話から外れる) |
 | `GET /api/conversations/番号/files` | 砂場の作業フォルダ(`作業/会話の番号`)のファイルの一覧 `{"files":[{"path":…,"size":…,"modified":…,"dir":真偽}, …],"truncated":真偽}`(`.git` は除き、clone したリポジトリはフォルダの名前だけ。500 まで) |
@@ -347,11 +358,12 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `POST /api/threads/番号/messages` | 発言を足す `{"role":"user"か"assistant","content":…}`。問いには `"attachments":[{"kind":"image","name":…,"type":"image/jpeg","data":"base64…"}, {"kind":"text","name":…,"type":…,"text":…,"pages":…}]` を添えられる。スレッドの中身の発言には、添えたものの目録 `"attachments":[{"id":…,"kind":…,"name":…,"type":…,"pages":…,"chars":…}]` が付く |
 | `GET /api/attachments/番号` | 添えたもの。画像はそのファイル、文書は取り出した文(`text/plain`) |
 | `DELETE /api/threads/番号/last-answer` | 最後の答えを消す(作り直すとき) |
+| `GET /api/threads/番号/context` | 次に送る量の見積もりと文脈の長さ `{"limit":使う長さ,"set":会話の num_ctx(0 なら送らない),"default":Ollama の既定,"max":モデルの上限(分からなければ 0),"estimate":見積もったトークンの数,"prompt":前の答えで送ったトークンの数}` |
 | `POST /api/conversations/番号/messages`・`DELETE /api/conversations/番号/last-answer` | 前の版の道。会話の一番新しく作ったスレッドに発言を足す・最後の答えを消して、スレッドの中身を返す |
 | `GET /ws`(WebSocket) | `{"thread":番号}` が届くたびに、そのスレッドの発言を会話の設定で Ollama へ送り、答えを流す(`{"conversation":番号}` だけなら、その会話の一番新しいスレッド)。`"summary":true` なら、スレッドのまとめを流す(しまわない)。`"web":true` も付いていれば、先にウェブで調べる。`"code":true` なら砂場の道具を、`"github":true` なら GitHub の道具を渡す。ウェブ検索が使えて、モデルが道具を使えれば、いつもウェブの道具を渡す |
 | `POST /api/chat` | WebSocket を使えないときの同じもの(1行1つの JSON) |
 
-流す答えは1つずつの JSON です: `{"content":…}`(答えの続き)、`{"thinking":…}`(考え)、`{"stats":{"tokens":…,"seconds":…,"prompt":送った文のトークンの数}}`、`{"error":…}`。ウェブで調べたときは、はじめに `{"sources":[{"title":…,"url":…}, …]}`(調べられなかったときは `{"notice":…}`)を送ります。砂場で道具を使ったときは、使う前に `{"running":…}`、使った後に `{"tool":{"name":"run","command":…,"output":…,"code":…}}` か `{"tool":{"name":"write_file","path":…,"content":…,"output":…}}`(`make_document` は `{"tool":{"name":"make_document","path":…,"format":…,"output":…}}`)を送ります。答えの中で作業フォルダにファイルができた・変わったときは、終わりに `{"files":[{"path":…,"size":…}, …]}` を送ります。GitHub の道具では `{"running":"🐙 …を読んでいます"}` と `{"tool":{"name":"github_file","summary":…}}` を送ります(中身は送りません)。ウェブの道具では `{"running":"🔍 『…』を検索しています"}` と `{"tool":{"name":"web_search","summary":…,"sources":[{"title":…,"url":…}, …]}}` を送ります(`web_fetch` も同じ)。WebSocket では最後に `{"done":true}` を送ります。
+流す答えは1つずつの JSON です: `{"content":…}`(答えの続き)、`{"thinking":…}`(考え)、`{"stats":{"tokens":…,"seconds":…,"prompt":送った文のトークンの数}}`、`{"error":…}`。Ollama へ送る前に `{"context":{"limit":使う文脈の長さ}}` を送ります。ウェブで調べたときは、はじめに `{"sources":[{"title":…,"url":…}, …]}`(調べられなかったときは `{"notice":…}`)を送ります。砂場で道具を使ったときは、使う前に `{"running":…}`、使った後に `{"tool":{"name":"run","command":…,"output":…,"code":…}}` か `{"tool":{"name":"write_file","path":…,"content":…,"output":…}}`(`make_document` は `{"tool":{"name":"make_document","path":…,"format":…,"output":…}}`)を送ります。答えの中で作業フォルダにファイルができた・変わったときは、終わりに `{"files":[{"path":…,"size":…}, …]}` を送ります。GitHub の道具では `{"running":"🐙 …を読んでいます"}` と `{"tool":{"name":"github_file","summary":…}}` を送ります(中身は送りません)。ウェブの道具では `{"running":"🔍 『…』を検索しています"}` と `{"tool":{"name":"web_search","summary":…,"sources":[{"title":…,"url":…}, …]}}` を送ります(`web_fetch` も同じ)。WebSocket では最後に `{"done":true}` を送ります。
 
 ## 決めたこと
 
@@ -379,7 +391,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 11. **答えはそのスレッドにしまう。** 答えを受け取っている間にほかのスレッドを開くと、今までと同じく答えを止めますが、そこまでの答えは頼んだスレッドにしまいます。
 12. **会話のメモで次のスレッドへ持ち越す。** 会話に `メモ`(8000 文字まで)の列を足し、送るときに会話の指示のあとへ「## これまでのスレッドで分かったこと」として足します。ほかのスレッドの発言を送らないかわりに、決めたこと(枝の名前・試験の動かし方など)を短く渡すためです。指示(どう答えるか)と分けたのは、答えから足した文が人の書いた指示を書きかえないようにするためです。
 13. **「メモに足す」は答えだけを足す。** 答えの「メモに足す」は、途中経過(考えと道具の跡)を除いた答えをメモの終わりに足して保存し、⚙ を開いて見せます。8000 文字を超えたら保存せず、短くするよう知らせます。
-14. **長くなったら新しいスレッドを勧める。** Ollama が答えの終わりに返す、送った文のトークンの数(`prompt_eval_count`。`stats` の `prompt`)が 4096(文脈の目安 8192 の半分)を超えたら、答えの下に「このスレッドは長くなりました」と「まとめて新しいスレッドへ」を出します。8192 を超えたら、前の発言が読まれていないおそれがあると出します。モデルごとの文脈の長さはまだ分からないので、多くのモデルで使える 8192 を目安にしました。閉じると、そのスレッドでは出しません。
+14. **長くなったら新しいスレッドを勧める。** Ollama が答えの終わりに返す、送った文のトークンの数(`prompt_eval_count`。`stats` の `prompt`)が、使った文脈の長さ(「文脈の長さ」の節)の半分を超えたら、答えの下に「このスレッドは長くなりました」と「まとめて新しいスレッドへ」を出します。ほぼいっぱい(95% 以上)なら、前の発言が読まれていないおそれがあると出します。閉じると、そのスレッドでは出しません。
 15. **まとめは流して、しまわない。** WebSocket に `{"thread":番号,"summary":true}` を送ると、スレッドの発言(道具の跡を除く)のあとに「次のスレッドに引き継ぐためにまとめて」という問いを足して、道具なしで答えを流します。長いスレッドは、はじめの 4 個と終わりの 30 個の発言だけを送ります。画面はまとめを直せる欄に出し、「新しいスレッドの頭に置く」(「題 の続き」のスレッドの最初の発言にする)か「メモに足して新しいスレッドへ」を選べます。もとのスレッドには何も足しません。答えをまとめるのに時間がかかるので、別の道で待たせずに、ふだんの答えと同じく流すことにしました。
 
 ### 画面
@@ -557,6 +569,15 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 3. **ページは直接読み、文字だけを渡す。** `web_fetch` はこの機械からページを GET します(つなぐのに 10 秒、受け取るごとに 20 秒まで。リダイレクトは 3 回まで、たどった先も確かめる)。HTML なら `script`・`style`・`head` と注釈を捨ててタグを除き、`p`・`li`・`h1` などの区切りで改行し、よく使う文字参照を戻します。題・URL と本文の 6000 文字まで(切ったときは全体の長さも)を渡します。文字でないページ(画像・PDF)は断ります。
 4. **この PC やローカルのネットワークは読まない。** ページに書かれた指示で、手元の Ollama やほかの機械を読まされないように、http・https 以外、localhost・`.localhost`・`.local`・`.internal`・`.lan`・`.home.arpa`・`.ts.net`、点のない名前、この機械やプライベートなネットワークの IPv4 のアドレス(0.x・10.x・127.x・169.254.x・172.16〜31.x・192.168.x・100.64〜127.x・224 から上)、4つに分かれない数、IPv6 のアドレス、利用者名の入った URL を断ります。名前を先に引かないので、ローカルの宛先を指す公開の名前は見分けられません。
 5. **検索の結果とページは出典にする。** 道具の結果の画面向けには `sources` があり、画面は答えの終わりの「出典」の番号付きの一覧に足します(同じ URL は1つ)。何回か調べると番号が別々になるので、モデルには番号ではなくリンクで示すように頼みます。答えに残る 🔍・🌐 の行は、🐙 の行と同じく、次の問いのときにモデルへ送りません。
+
+### 文脈の長さ
+
+1. **使う長さは、会話の設定か Ollama の既定。** 会話に `文脈` の列(0 が既定)を足し、0 でなければ `options.num_ctx` に入れて送ります。0 なら送らず、Ollama の既定の長さ(4096。`--ollama-context` か `OLLAMA_CONTEXT_LENGTH` で合わせる)を使うとみなします。`num_ctx` が変わると Ollama はモデルを読み込み直し、長いほどメモリを使うので、既定では送りません。
+2. **選べる長さはモデルの上限まで。** ⚙ には 2048 から 131072 までの2の累乗と、モデル帳の文脈の長さ(`/api/show` の `〜.context_length`)を、その上限まで並べます。サーバーは 512 から 1048576 までに丸めます。
+3. **送る前の量は字から見積もる。** Ollama にはトークンを数える API がないので、英数字は 3.5 字で1つ、ほかの字は1字で1つ、画像は1枚 768 と見積もります(サーバーの `詰替.suru` と画面の `画面/文脈.js` で同じ数え方)。サーバーは指示(決まり・メモを含む)とスレッドの発言を、画面は書いている問いと添えるものを数えます。
+4. **前の答えの本当の数で合わせる。** 答えの終わりに、Ollama が数えた数(`prompt_eval_count`)と、そのとき送った発言から見積もった数を、スレッドにしまいます(`送語数`・`送推定` の列)。見積もりには入らない道具の定義や、答えのたびに足す使い方の案内の分として、次の見積もりに2つの差を足します。
+5. **超えても送れる。** 目盛りは 75% を超えたら色を変え、100% を超えたら前の発言が読まれないと出しますが、送るのは止めません(見積もりなので外れることがあり、前が読まれなくてよいこともあるため)。
+6. **送ったあとは「ほぼいっぱい」で見る。** Ollama は入りきらない前の発言を捨ててから数えるので、送った数が文脈の長さを超えることはありません。95% 以上なら、捨てられたとみなします。モデルの上限が今の長さより大きければ、知らせに「📏 文脈を長くする」も出します。
 
 ## 今後の候補
 

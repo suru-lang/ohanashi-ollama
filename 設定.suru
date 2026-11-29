@@ -1,4 +1,4 @@
-# 設定: 起動の引数と環境変数 OLLAMA_HOST・OLLAMA_API_KEY・SEARXNG_URL・GITHUB_TOKEN から、つなぐ先・ポート・会話をしまうファイル・ウェブ検索・GitHub を決める
+# 設定: 起動の引数と環境変数 OLLAMA_HOST・OLLAMA_API_KEY・OLLAMA_CONTEXT_LENGTH・SEARXNG_URL・GITHUB_TOKEN から、つなぐ先・ポート・会話をしまうファイル・ウェブ検索・GitHub を決める
 #   既定設定する                 … OLLAMA_HOST・OLLAMA_API_KEY・SEARXNG_URL・GITHUB_TOKEN を見た既定の設定
 #   倉列 を 倉列分解する           … 「owner/名前,owner/*」を、空白を除いたリストにする
 #   引数 を s で 引数解釈する      … 「--名前 値」を前から読んで s を変える((設定 と 文字列) の 成否)
@@ -17,14 +17,18 @@
 # 調べ指名 はモデル帳を調べるのに使うモデル(「」なら選ぶ)、調べ上限 は調べ役にするモデルの大きさの上限(GB。0 なら決めない)、調べ可 は起動のあとにモデルを調べるか
 # 待受 は画面を開くアドレス(既定の「127.0.0.1」なら同じ機械の中からだけ。「0.0.0.0」ならほかの機械からも)
 # 制御 は 起動.sh と話すフォルダ(「」なら画面から再起動できない)、改訂 は動いているコミット(起動.sh が渡す)、起動時 は動き始めた時刻(画面が、動かし直したかを知るため)
+# 既定文脈 は、会話が文脈の長さ(num_ctx)を決めていないときに Ollama が使う長さ(トークン)。
+# OLLAMA_CONTEXT_LENGTH か --ollama-context で変える(Ollama の既定と同じ 4096 が既定。Ollama の側で変えたときに合わせる)
 設定 とは 基点 と 待受 と ポート と 帳 と 画面 と SearXNG と 検索鍵 と 検索先 と 砂像 と 砂網 と 作業 と 制御 と 改訂 と 起動時 と
-    GitHub鍵 と GitHub倉群 と GitHub基点 と GitHub利用者 と Git基点 と Git作者 と 調べ指名 と 調べ上限 と 調べ可 と 文書可 と ウェブ道具可 の 組
+    GitHub鍵 と GitHub倉群 と GitHub基点 と GitHub利用者 と Git基点 と Git作者 と 調べ指名 と 調べ上限 と 調べ可 と 文書可 と ウェブ道具可 と 既定文脈 の 組
 
 既定検索先 とは 「https://ollama.com/api/web_search」
 既定砂像 とは 「python:3.12-slim」
 # 文書を作れる砂場のイメージ(docker build -t ohanashi-sandbox 砂場)
 文書砂像 とは 「ohanashi-sandbox」
 既定GitHub基点 とは 「https://api.github.com」
+# Ollama の既定の文脈の長さ(num_ctx)
+Ollama既定文脈 とは 4096
 
 # --- 引数 ---
 
@@ -34,10 +38,12 @@
   鍵 とは 「OLLAMA_API_KEY」 を 環境内の環境変数取得した 結果
   探 とは 「SEARXNG_URL」 を 環境内の環境変数取得した 結果
   GH鍵 とは 「GITHUB_TOKEN」 を 環境内の環境変数取得した 結果
+  文脈 とは 「OLLAMA_CONTEXT_LENGTH」 を 環境内の環境変数取得した 結果
   （基点 は （環境値 を 基点にする） で 待受 は 「127.0.0.1」 で ポート は 8080 で 帳 は 「ohanashi.db」 で 画面 は 「画面」 で
       SearXNG は （探 を 末尾斜線除去する） で 検索鍵 は 鍵 で 検索先 は 既定検索先 で 砂像 は 「」 で 砂網 は 「none」 で 作業 は 「作業」 で
       制御 は 「」 で 改訂 は 「」 で 起動時 は 0 で GitHub鍵 は GH鍵 で GitHub倉群 は 空 で GitHub基点 は 既定GitHub基点 で
-      GitHub利用者 は 「」 で Git基点 は 「」 で Git作者 は 「」 で 調べ指名 は 「」 で 調べ上限 は 0 で 調べ可 は 真 で 文書可 は 偽 で ウェブ道具可 は 真 の 設定）
+      GitHub利用者 は 「」 で Git基点 は 「」 で Git作者 は 「」 で 調べ指名 は 「」 で 調べ上限 は 0 で 調べ可 は 真 で 文書可 は 偽 で ウェブ道具可 は 真 で
+      既定文脈 は （文脈 を 文脈値にする） の 設定）
       を 結果にする
   以上です
 
@@ -50,10 +56,16 @@ v を 基点にする とは
   そうでなければ 「http://」 + 宛 + 「:11434」
 ただし 宛 とは v を 「0.0.0.0」 から 「127.0.0.1」 へ 置換する
 
+# OLLAMA_CONTEXT_LENGTH の値。空か読めない・正でないなら Ollama の既定
+文字列 を 文脈値にする は 数 を 返す
+v を 文脈値にする とは もし （v を 数値確認する） が
+  n という 成功 かつ n > 0 ならば n
+  そうでなければ Ollama既定文脈
+
 文字列 を 末尾斜線除去する は 文字列 を 返す
 v を 末尾斜線除去する とは もし v が 「/」 で 末尾一致である ならば v から （v の 長さ - 1） を 先頭取得する そうでなければ v
 
-使い方 とは 「使い方: ohanashi-ollama [--ollama URL] [--listen アドレス] [--port ポート] [--db ファイル] [--screen フォルダ] [--searxng URL] [--web-search URL] [--sandbox-image イメージ] [--sandbox-network ネットワーク] [--work フォルダ] [--control フォルダ] [--revision 版] [--github-repos owner/名前,owner/*] [--github-token 鍵] [--github-api URL] [--research-model モデル] [--research-max-size GB] [--no-research] [--no-web-tools]」
+使い方 とは 「使い方: ohanashi-ollama [--ollama URL] [--listen アドレス] [--port ポート] [--db ファイル] [--screen フォルダ] [--searxng URL] [--web-search URL] [--sandbox-image イメージ] [--sandbox-network ネットワーク] [--work フォルダ] [--control フォルダ] [--revision 版] [--github-repos owner/名前,owner/*] [--github-token 鍵] [--github-api URL] [--ollama-context トークン] [--research-model モデル] [--research-max-size GB] [--no-research] [--no-web-tools]」
 
 # 「--名前 値」を前から順に読む
 文字列 の リスト を 設定 で 引数解釈する は （設定 と 文字列） の 成否 を 返す
@@ -83,6 +95,7 @@ s に 名 と 値 を 項目設定する とは
   そうでなければ もし 名 = 「--github-api」 ならば （GitHub基点 は （値 を 末尾斜線除去する） の s） の 成功
   そうでなければ もし 名 = 「--github-git」 ならば （Git基点 は （値 を 末尾斜線除去する） の s） の 成功
   そうでなければ もし 名 = 「--git-author」 ならば 値 を s で 作者設定する
+  そうでなければ もし 名 = 「--ollama-context」 ならば （値 を 数値確認する） を （n を 受け取って （既定文脈 は n の s） を 返すこと） で 写像する
   そうでなければ もし 名 = 「--research-model」 ならば （調べ指名 は 値 の s） の 成功
   そうでなければ もし 名 = 「--research-max-size」 ならば （値 を 数値確認する） を （n を 受け取って （調べ上限 は n の s） を 返すこと） で 写像する
   そうでなければ （「知らない引数です: 」 + 名） の 失敗
