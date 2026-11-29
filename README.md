@@ -197,6 +197,20 @@ From `curl` and so on, export with `GET /api/conversations/NUMBER/export` (`?for
 - Each memory is up to 500 characters, and up to 200 are kept. Don't store secrets such as passwords (the model is asked not to either)
 - 📒 メモ (memo) belongs to one conversation, and 📜 決まり (rules) are written by you. Memory is shared by every conversation, and the model can write it too
 
+### Searching your documents
+
+"📚 資料" (documents) under ⚙ holds named collections of files (PDF, text, Markdown, code). Attach a collection to a conversation, and the model searches it and answers from it.
+
+1. Install an embedding model in Ollama first: `ollama pull nomic-embed-text` (for Japanese documents, `ollama pull bge-m3` is better)
+2. Under ⚙ → "📚 資料", type a name and the embedding model and press "作る" ("create"). A collection made while a conversation is open is attached to it
+3. Press "ファイルを足す" ("add files") and choose files. The page takes the text out (PDFs page by page, like attachments), and the server cuts it into pieces of 800 characters overlapping by 150, embeds them and stores them. Adding a file with the same name replaces it
+4. Check "この会話で使う" ("use in this conversation") on the collections to use
+
+- When the conversation's model can use tools (🔧), it gets the tool `search_documents` and searches on its own, as many times as it needs. The answer shows "📚 資料で『…』を探しました(N か所)" ("searched the documents for …")
+- With a model that can't use tools, the five pieces closest to the question are found first and added before the question
+- Either way the pieces are listed under "出典" ("sources") at the end of the answer as "📚 file name p.page"
+- Pages without text (scanned PDFs) are skipped. Up to about 650,000 characters per file
+
 ### Searching the web
 
 Web search uses a self-hosted [SearXNG](https://docs.searxng.org/) or [Ollama's web search API](https://docs.ollama.com/capabilities/web-search). If both are available, SearXNG is used. With neither, the "🌐 ウェブ" button can't be pressed.
@@ -347,7 +361,7 @@ OLLAMA_API_KEY=試し鍵 kumu 実行 -- --ollama http://localhost:11435 --web-se
 kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435   # try with SearXNG
 ```
 
-The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") in front, one character at a time. The model "偽-考える" ("fake-think") streams thoughts first, and questions containing "書式" ("format") get a Markdown sample. `/api/web_search` returns two results with the question in their titles if the key is `試し鍵`, and `/search?q=…&format=json` pretends to be SearXNG and returns six results. A model that received search results appends " [検索あり]" ("[searched]") to its answer. Given the web tools and "調べて" ("look it up"), it calls `web_search` for "天気" ("weather"), and with "ページも読んで" ("read the page too") it then calls `web_fetch` for its own address (refused). Given GitHub tools and a question containing "GitHub", it reads `README.md` of `o/r`; with "issue を作って" ("make an issue") it creates an issue in `o/r`, with "issue を閉じて" ("close the issue") it closes #1 of `o/r`, and "clone して", "push して", "main に push して" and "PR を作って" call the respective tools; given sandbox tools and "決まりを置いて" ("put rules"), it creates the repository `/work/q` and `OHANASHI.md` with `run`. If instructions (system) arrived, it appends " [指示: …]" ("[instructions: …]"), and if a context length (`num_ctx`) arrived, " [文脈: …]" ("[context: …]"). Questions containing "発言の数" ("number of messages") get the number of questions received (" [問い 2]"), and thread-summary requests get "まとめ: 発言 N 個" ("summary: N messages"). The final `prompt_eval_count` is the number of characters of the received messages' JSON. The fake Ollama also pretends to be the GitHub API (`--github-api http://localhost:11435`, token `試し鍵`). GitHub Actions checks against it with curl and Node's WebSocket ([.github/workflows/試験.yml](.github/workflows/試験.yml)). When trying by hand, `sh 道具/試しログイン.sh 8080 STARTUP_LOG` creates and logs in a test account "試し" (password `試しの合言葉です`), and `curl -b 出力/クッキー8080 …` calls the routes.
+The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") in front, one character at a time. The model "偽-考える" ("fake-think") streams thoughts first, and questions containing "書式" ("format") get a Markdown sample. `/api/web_search` returns two results with the question in their titles if the key is `試し鍵`, and `/search?q=…&format=json` pretends to be SearXNG and returns six results. A model that received search results appends " [検索あり]" ("[searched]") to its answer, and one that received pieces of documents appends " [資料あり]" ("[documents]"). `/api/embed` answers only for the model "偽-埋め" ("fake-embed"), returning [number of "猫" (cat), number of "犬" (dog), 1] for each text; given `search_documents` and "資料で" ("in the documents"), it searches for "猫". Given the web tools and "調べて" ("look it up"), it calls `web_search` for "天気" ("weather"), and with "ページも読んで" ("read the page too") it then calls `web_fetch` for its own address (refused). Given GitHub tools and a question containing "GitHub", it reads `README.md` of `o/r`; with "issue を作って" ("make an issue") it creates an issue in `o/r`, with "issue を閉じて" ("close the issue") it closes #1 of `o/r`, and "clone して", "push して", "main に push して" and "PR を作って" call the respective tools; given sandbox tools and "決まりを置いて" ("put rules"), it creates the repository `/work/q` and `OHANASHI.md` with `run`. If instructions (system) arrived, it appends " [指示: …]" ("[instructions: …]"), and if a context length (`num_ctx`) arrived, " [文脈: …]" ("[context: …]"). Questions containing "発言の数" ("number of messages") get the number of questions received (" [問い 2]"), and thread-summary requests get "まとめ: 発言 N 個" ("summary: N messages"). The final `prompt_eval_count` is the number of characters of the received messages' JSON. The fake Ollama also pretends to be the GitHub API (`--github-api http://localhost:11435`, token `試し鍵`). GitHub Actions checks against it with curl and Node's WebSocket ([.github/workflows/試験.yml](.github/workflows/試験.yml)). When trying by hand, `sh 道具/試しログイン.sh 8080 STARTUP_LOG` creates and logs in a test account "試し" (password `試しの合言葉です`), and `curl -b 出力/クッキー8080 …` calls the routes.
 
 ## Structure
 
@@ -358,6 +372,7 @@ The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") i
 | [利用者帳.suru](利用者帳.suru) | Stores accounts (names and password hashes) and login tokens in SQLite; password PBKDF2 and cookies |
 | [書出.suru](書出.suru) | Exports conversations and threads as Markdown and JSON |
 | [記憶.suru](記憶.suru) | Stores memory across conversations, and turns it into text for the instructions and the tools `remember` and `forget` |
+| [資料.suru](資料.suru) | Document collections: cutting text into pieces, storing embeddings, searching by cosine similarity, and the tool `search_documents` |
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library, and estimates the amount (tokens) sent |
 | [ウェブ検索.suru](ウェブ検索.suru) | Searches with SearXNG or Ollama's web search API and makes instructions and sources for the model |
 | [ウェブ道具.suru](ウェブ道具.suru) | The tools with which the model searches the web on its own (`web_search` and `web_fetch`): reading pages, taking the text out of HTML, refusing local addresses |
@@ -369,7 +384,7 @@ The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") i
 | [GitHub作業.suru](GitHub作業.suru) | Tools that clone into the sandbox's work folder and commit and push changes (git runs locally) |
 | [設定.suru](設定.suru) | Startup arguments and `OLLAMA_HOST`, `OLLAMA_API_KEY`, `SEARXNG_URL`, `GITHUB_TOKEN` |
 | [起動.sh](起動.sh) | Builds and runs, and updates and restarts when asked from the page or when there are new commits |
-| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
+| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | [pdf.js](https://github.com/mozilla/pdf.js) for extracting PDF text (`legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` and `cmaps/` of pdfjs-dist 4.10.38; Apache-2.0, [LICENSE](画面/外/pdfjs/LICENSE)) |
 
 Dependencies are [suru-lang/http](https://github.com/suru-lang/http) (HTTP, WebSocket, HTTP and HTTPS clients), [suru-lang/sqlite](https://github.com/suru-lang/sqlite), [suru-lang/github](https://github.com/suru-lang/github) (the GitHub API) and [suru-lang/ollama](https://github.com/suru-lang/ollama) (the Ollama API).
@@ -400,6 +415,11 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `GET・POST /api/rules` | The list of rules `[{"id":…,"name":…,"default":bool,"length":characters,"updated":…,"uses":number of conversations attached,"scene":occasion}, …]`; create a rule `{"name":…,"content":…,"scene":"" or "いつも" or "会話" or "コーディング"}` (the older `"default":bool` also works) (names up to 100 characters, contents up to 8,000) |
 | `GET・POST・PUT /api/memories` | Read memory across conversations `{"enabled":bool,"memories":[{"id":…,"content":…,"conversation":the conversation it was learned in (0 if added by hand),"updated":…}, …]}`, add `{"content":…}` (up to 500 characters), or turn it on or off `{"enabled":bool}` (all return the list) |
 | `PUT・DELETE /api/memories/NUMBER` | Rewrite a memory `{"content":…}` or delete it (both return the list) |
+| `GET・POST /api/collections` | The list of document collections `[{"id":…,"name":…,"model":…,"documents":…,"chunks":…}, …]`; create one `{"name":…,"model":embedding model}` (`nomic-embed-text` if omitted; returns the list) |
+| `DELETE /api/collections/NUMBER` | Delete a collection with its documents and pieces (returns the list) |
+| `GET・POST /api/collections/NUMBER/documents` | The collection's documents `{"collection":…,"documents":[{"id":…,"name":…,"chars":…,"chunks":…,"pages":…}, …]}`; add one `{"name":…,"text":…}` or, for a PDF, `{"name":…,"pages":[text of each page, …]}` (cut and embedded; a document with the same name is replaced; 502 if the embedding fails) |
+| `DELETE /api/collections/NUMBER/documents/NUMBER` | Delete a document (returns the documents) |
+| `GET・PUT /api/conversations/NUMBER/collections` | The collections attached to the conversation (in the shape of the list of collections); attach `{"collections":[numbers, …]}` |
 | `GET・PUT・DELETE /api/rules/NUMBER` | Read the rule `{"id":…,"name":…,"content":…,"default":bool,"scene":…}`; change it (only the items in the body); delete it (it is detached from conversations) |
 | `GET /api/conversations/NUMBER/files` | The list of files in the sandbox's work folder (`作業/CONVERSATION_NUMBER`) `{"files":[{"path":…,"size":…,"modified":…,"dir":bool}, …],"truncated":bool}` (excluding `.git`; cloned repositories only by folder name; up to 500) |
 | `GET /api/conversations/NUMBER/files/PATH` | A file in the work folder (`Content-Disposition: attachment`; PDFs and images `inline` with `?view=1`) |
@@ -414,7 +434,7 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `GET /ws` (WebSocket) | Each time `{"thread":NUMBER}` arrives, sends that thread's messages to Ollama with the conversation's settings and streams the answer (with only `{"conversation":NUMBER}`, that conversation's newest thread). With `"summary":true`, streams a summary of the thread (not stored). With `"web":true` too, searches the web first. `"code":true` gives the sandbox tools, `"github":true` the GitHub tools. When web search is available and the model can use tools, it always gives the web tools |
 | `POST /api/chat` | The same, for when WebSocket can't be used (one JSON per line) |
 
-Streamed answers are individual JSON objects: `{"content":…}` (more of the answer), `{"thinking":…}` (thoughts), `{"stats":{"tokens":…,"seconds":…,"prompt":tokens of the text sent}}` and `{"error":…}`. Before sending to Ollama, it sends `{"context":{"limit":the context length used}}`. After a web search, it first sends `{"sources":[{"title":…,"url":…}, …]}` (or `{"notice":…}` if the search failed). When sandbox tools are used, it sends `{"running":…}` before and `{"tool":{"name":"run","command":…,"output":…,"code":…}}` or `{"tool":{"name":"write_file","path":…,"content":…,"output":…}}` after (`make_document` sends `{"tool":{"name":"make_document","path":…,"format":…,"output":…}}`). When files in the work folder were created or changed during the answer, it sends `{"files":[{"path":…,"size":…}, …]}` at the end. GitHub tools send `{"running":"🐙 …を読んでいます"}` ("reading …") and `{"tool":{"name":"github_file","summary":…}}` (without the contents). The web tools send `{"running":"🔍 『…』を検索しています"}` and `{"tool":{"name":"web_search","summary":…,"sources":[{"title":…,"url":…}, …]}}` (`web_fetch` too). Over WebSocket, `{"done":true}` is sent last.
+Streamed answers are individual JSON objects: `{"content":…}` (more of the answer), `{"thinking":…}` (thoughts), `{"stats":{"tokens":…,"seconds":…,"prompt":tokens of the text sent}}` and `{"error":…}`. Before sending to Ollama, it sends `{"context":{"limit":the context length used}}`. After a web search, it first sends `{"sources":[{"title":…,"url":…}, …]}` (or `{"notice":…}` if the search failed). When sandbox tools are used, it sends `{"running":…}` before and `{"tool":{"name":"run","command":…,"output":…,"code":…}}` or `{"tool":{"name":"write_file","path":…,"content":…,"output":…}}` after (`make_document` sends `{"tool":{"name":"make_document","path":…,"format":…,"output":…}}`). When files in the work folder were created or changed during the answer, it sends `{"files":[{"path":…,"size":…}, …]}` at the end. GitHub tools send `{"running":"🐙 …を読んでいます"}` ("reading …") and `{"tool":{"name":"github_file","summary":…}}` (without the contents). The web tools send `{"running":"🔍 『…』を検索しています"}` and `{"tool":{"name":"web_search","summary":…,"sources":[{"title":…,"url":…}, …]}}` (`web_fetch` too). With collections attached, a model that can use tools gets `search_documents` (`{"running":"📚 資料で『…』を探しています"}` and `{"tool":{"name":"search_documents","summary":…,"sources":[{"title":"📚 報告.pdf p.3","url":"資料:document:page"}, …]}}`); for other models the pieces are found first and sent as `{"sources":[…]}`. Over WebSocket, `{"done":true}` is sent last.
 
 ## Decisions
 
@@ -665,6 +685,15 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 4. **The same text is kept once.** Remembering the same text again returns the earlier number. Up to 200 are kept; when full it refuses and asks for unneeded ones to be deleted.
 5. **Remembered without confirming.** What was remembered is shown in the answer as "🗂 覚えました: …" and can be edited under ⚙, so there is no confirmation before remembering.
 
+### Documents
+
+1. **Vectors are one byte per number.** Each embedding is scaled to length 1, and each number is stored as one byte (-127 to 127, plus 128) in a SQLite BLOB, since suru can't turn decimals into bytes directly and this keeps the file small (768 bytes for `nomic-embed-text`). The rounding barely changes which pieces come out on top.
+2. **Searched with a plain loop in suru.** Every piece of the attached collections is compared with the question by the inner product (the cosine similarity, as the lengths are 1). Thousands of pieces take well under a second, so there is no vector index yet.
+3. **The model is chosen per collection.** Vectors from different models can't be compared, so each collection keeps the embedding model it was made with, and the question is embedded with each collection's model.
+4. **Pieces don't cross pages.** PDFs are cut page by page so each piece can be cited with its page.
+5. **Tools for models that can use them, otherwise added before the question.** The same split as web search: a model with tools decides what to search for; a model without them gets the five closest pieces.
+6. **Per person.** Collections live in the same database as the conversations, so each person has their own.
+
 ## Future candidates
 
 - Put the page's files into the executable so it can start from any folder
@@ -678,6 +707,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 - Rewrite a question and remake from there
 - Model book: shorten Ollama's `keep_alive` when researching, record each model's strong languages, choose the researcher on the page
 - Rules: writing `@name` in a question reads that rule for that question only. Export and import rules as Markdown files
+- Documents: mix in keyword search (SQLite FTS5), read scanned pages with OCR, a vector index for large collections
 - Login: skip the password with the Tailscale Serve identity (`Tailscale-User-Login`), more than one administrator, per-person GitHub tokens
 
 ## License

@@ -31,6 +31,9 @@
 #   GET  /repos/o/empty … 空のリポジトリ(枝がない)
 #   GET  /user/repos … 鍵で使えるリポジトリ o/r・x/y・p/Tools
 #   POST /repos/o/r/issues・PATCH /repos/o/r/issues/1・POST /repos/o/r/pulls … issue #7 を作った・#1 を直した・PR #12 を作った答え。title に、届いた本文の JSON をそのまま入れる
+#   POST /api/embed   … モデル「偽-埋め」だけが、文ごとに [「猫」の数, 「犬」の数, 1] を返す。ほかのモデルは 400
+#                       道具に search_documents があれば、「資料で」を含む問いで「猫」の search_documents を返す。
+#                       資料から探した結果の指示があれば、答えの終わりに「 [資料あり]」を付ける
 #   POST /api/web_search … 見出し Authorization が「Bearer 試し鍵」なら、問いを題に入れた2つの結果を返す。違えば 401
 #   GET  /search?q=…&format=json … SearXNG の代わり。符号化したままの q を題に入れた6つの結果を返す。format=json がなければ 403
 
@@ -64,15 +67,16 @@ j を 答え文にする とは もし 最後 が 「次のスレッドに引き
 ただし 指示 とは もし 群 が 空 ならば 「」 そうでなければ もし （群 の 先頭 を 「role」 で 項目文字にする） = 「system」 かつ
     （群 の 先頭 を 「content」 で 項目文字にする） が 「ウェブで検索した結果です」 を 含有でない かつ （群 の 先頭 を 「content」 で 項目文字にする） が 「Docker のコンテナ」 を 含有でない かつ
     （群 の 先頭 を 「content」 で 項目文字にする） が 「GitHub のリポジトリを読めます」 を 含有でない かつ
-    （群 の 先頭 を 「content」 で 項目文字にする） が 「ウェブを調べる道具」 を 含有でない ならば 群 の 先頭 を 「content」 で 項目文字にする そうでなければ 「」
+    （群 の 先頭 を 「content」 で 項目文字にする） が 「ウェブを調べる道具」 を 含有でない かつ （群 の 先頭 を 「content」 で 項目文字にする） が 「資料から探した結果です」 を 含有でない ならば 群 の 先頭 を 「content」 で 項目文字にする そうでなければ 「」
 ただし 温度 とは （j から 「options」 を JSON取得する） から 「temperature」 を JSON取得する
 ただし 文脈 とは （j から 「options」 を JSON取得する） から 「num_ctx」 を JSON取得する
 ただし 検索 とは （（群 の それぞれ を 「content」 で 項目文字にする） を 「」 で 結合する） が 「ウェブで検索した結果です」 を 含有である
 ただし 付記 とは （もし 指示 = 「」 ならば 「」 そうでなければ 「 [指示: 」 + 指示 + 「]」） +
     （もし 温度 が JSON無 ならば 「」 そうでなければ 「 [温度: 」 + （温度 を JSON文字列にする） + 「]」） +
     （もし 文脈 が JSON無 ならば 「」 そうでなければ 「 [文脈: 」 + （文脈 を JSON文字列にする） + 「]」） +
-    （もし 検索 ならば 「 [検索あり]」 そうでなければ 「」） + （もし 絵数 > 0 ならば 「 [画像 」 + （絵数 を 文字列化する） + 「 枚]」 そうでなければ 「」） +
+    （もし 検索 ならば 「 [検索あり]」 そうでなければ 「」） + （もし 資料 ならば 「 [資料あり]」 そうでなければ 「」） + （もし 絵数 > 0 ならば 「 [画像 」 + （絵数 を 文字列化する） + 「 枚]」 そうでなければ 「」） +
     （もし 最後 が 「発言の数」 を 含有である ならば 「 [問い 」 + （問い数 を 文字列化する） + 「]」 そうでなければ 「」）
+ただし 資料 とは （（群 の それぞれ を 「content」 で 項目文字にする） を 「」 で 結合する） が 「資料から探した結果です」 を 含有である
 ただし 絵数 とは （群 の それぞれ を 絵数取得する） を 加算する
 ただし 問い数 とは （群 から （m を 受け取って （m を 「role」 で 項目文字にする） = 「user」 を 返すこと） で 選別する） の 長さ
 
@@ -135,6 +139,7 @@ j を 書番にする とは
   そうでなければ もし 役 = 「tool」 かつ 内容 が 「をウェブで検索した結果です」 を 含有である かつ 発言文 が 「ページも読んで」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"web_fetch","arguments":{"url":"http://127.0.0.1:11435/api/version"}}}]},"done":false}」
   そうでなければ もし 役 ≠ 「user」 ならば 「」
   そうでなければ もし 道具文 が 「"name":"remember"」 を 含有である かつ 内容 が 「覚えて」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"remember","arguments":{"fact":"好きな色は青"}}}]},"done":false}」
+  そうでなければ もし 道具文 が 「"name":"search_documents"」 を 含有である かつ 内容 が 「資料で」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"search_documents","arguments":{"query":"猫"}}}]},"done":false}」
   そうでなければ もし 道具文 が 「"name":"forget"」 を 含有である かつ 内容 が 「忘れて」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"forget","arguments":{"id":1}}}]},"done":false}」
   そうでなければ もし 道具文 が 「"name":"web_search"」 を 含有である かつ 内容 が 「調べて」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"web_search","arguments":{"query":"天気"}}}]},"done":false}」
   そうでなければ もし 内容 が 「no file was created or changed」 を 含有である ならば もし 発言文 が 「言い張って」 を 含有である ならば 作ふり行 そうでなければ もし 道具文 が 「"name":"make_document"」 を 含有である ならば 文書呼出行 そうでなければ 「{"model":"偽","message":{"role":"assistant","content":"すみません、まだ作っていません"},"done":false}」
@@ -274,11 +279,27 @@ HTTP内の要求 を 数 で 案内する は 数 を 返す 入出力動作
   そうでなければ もし 問い の 道 = 「/api/ps」 ならば （読込答え を HTTP内の本文応答する） を 接続 へ 問い の 方法 で HTTP内の応答送信する
   そうでなければ もし 問い の 道 = 「/api/version」 ならば （「{"version":"0.0.0-偽"}」 を HTTP内の本文応答する） を 接続 へ 問い の 方法 で HTTP内の応答送信する
   そうでなければ もし 問い の 道 = 「/api/tags」 ならば （「{"models":[{"name":"偽","digest":"d1","size":1000000000,"details":{"family":"偽族","parameter_size":"1.5B","quantization_level":"Q4_K_M"}},{"name":"偽-考える","digest":"d2","size":5000000000,"details":{"family":"偽族","parameter_size":"8B","quantization_level":"Q4_K_M"}},{"name":"偽-見える","digest":"d3","size":3000000000,"details":{"family":"偽族","parameter_size":"4B","quantization_level":"Q4_K_M"}},{"name":"偽-大","digest":"d4","size":20000000000,"details":{"family":"偽族","parameter_size":"32B","quantization_level":"Q4_K_M"}}]}」 を HTTP内の本文応答する） を 接続 へ 問い の 方法 で HTTP内の応答送信する
+  そうでなければ もし 問い の 道 = 「/api/embed」 ならば （問い を 埋め応答にする） を 接続 へ 問い の 方法 で HTTP内の応答送信する
   そうでなければ もし 問い の 道 = 「/api/show」 ならば （問い を 能力応答にする） を 接続 へ 問い の 方法 で HTTP内の応答送信する
   そうでなければ （404 で 「404 page not found」 を HTTP内の状態応答する） を 接続 へ 問い の 方法 で HTTP内の応答送信する
 
 JSON を 絵数取得する は 数 を 返す
 m を 絵数取得する とは （m から 「images」 を JSON取得して 要素群にする） の 長さ
+
+# 「偽-埋め」: 文ごとに [「猫」の数, 「犬」の数, 1]
+HTTP内の要求 を 埋め応答にする は HTTP内の応答 を 返す
+問い を 埋め応答にする とは
+  もし モデル = 「偽-埋め」 ならば （（「embeddings」 と （（文群 の それぞれ を 偽埋めにする） の JSON配列） の JSON項目） を 空 に 挿入する） の JSON物 を JSON文字列にして HTTP内の本文応答する
+  そうでなければ 400 で （「{"error":"\"」 + モデル + 「\" does not support embeddings"}」） を HTTP内の状態応答する
+ただし j とは （問い の 本文 を JSON解析する） を 解析値にする
+ただし モデル とは j を 「model」 で 項目文字にする
+ただし 文群 とは （j から 「input」 を JSON取得して 要素群にする） の それぞれ を 文字値取得する
+
+文字列 を 偽埋めにする は JSON を 返す
+t を 偽埋めにする とは （（（t を 「猫」 で 字計数する） の JSON数） と （（t を 「犬」 で 字計数する） の JSON数） と （1 の JSON数）） の JSON配列
+
+文字列 を 文字列 で 字計数する は 数 を 返す
+t を 字 で 字計数する とは （（t を 字 で 分割する） の 長さ） - 1
 
 HTTP内の要求 を 能力応答にする は HTTP内の応答 を 返す
 問い を 能力応答にする とは

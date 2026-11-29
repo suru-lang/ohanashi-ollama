@@ -583,7 +583,7 @@ function 柵閉じ(文) {
 
 // 跡に要約(summary)だけを書く道具: GitHub・ウェブ・記憶
 function 要約道具である(名) {
-  return /^(github|web)_/.test(名 || "") || 名 === "remember" || 名 === "forget";
+  return /^(github|web)_/.test(名 || "") || 名 === "remember" || 名 === "forget" || 名 === "search_documents";
 }
 
 function 道具跡文(t) {
@@ -818,6 +818,7 @@ function 設定欄表示() {
   文脈選択表示();
   倉一覧表示();
   決まり一覧表示();
+  if (typeof 資料欄表示 === "function") 資料欄表示();
 }
 
 // 会話(「開いているスレッドだけ」なら開いているスレッド)を書き出す。サーバーが attachment で返すので、画面はそのまま
@@ -1258,16 +1259,20 @@ async function 答えてもらう() {
     if (通知.error) 誤り = 通知.error;
     if (通知.stats) 統計 = 通知.stats;
     if (通知.context) 上限 = 通知.context.limit;
-    if (通知.sources) { 出典 = 通知.sources; 調べ欄.textContent = `🌐 ウェブの ${出典.length} 件を読みました`; }
+    if (通知.sources) {
+      出典 = 出典足し(出典, 通知.sources);
+      const 資料数 = 通知.sources.filter((x) => /^資料:/.test(x.url || "")).length;
+      調べ欄.textContent = 資料数 ? `📚 資料の ${資料数} か所を読みました` : `🌐 ウェブの ${通知.sources.length} 件を読みました`;
+    }
     if (通知.notice) 調べ欄.textContent = `${通知.notice}`;
-    if (通知.running) 様子 = /^(🐙|🔍|🌐|🗂)/u.test(通知.running) ? 通知.running : `💻 動かしています: ${通知.running}`;
+    if (通知.running) 様子 = /^(🐙|🔍|🌐|🗂|📚)/u.test(通知.running) ? 通知.running : `💻 動かしています: ${通知.running}`;
     if (通知.files) 答え = 柵閉じ(答え) + ファイル文(会話番号, 通知.files);
     if (通知.tool) {
       答え = 柵閉じ(答え) + 道具文(通知.tool);
       様子 = 要約道具である(通知.tool.name) ? 通知.tool.summary : "💻 砂場で動かしました";
       出典 = 出典足し(出典, 通知.tool.sources);
     }
-    if (!調べ欄.isConnected && 通知.notice) el.prepend(調べ欄);
+    if (!調べ欄.isConnected && (通知.notice || 通知.sources)) el.prepend(調べ欄);
     待ち.届いた(通知);
     if (!描く予定) { 描く予定 = true; requestAnimationFrame(描く); }
   };

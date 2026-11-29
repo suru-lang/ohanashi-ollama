@@ -121,6 +121,18 @@
       </div>
       <span id="記憶様子" class="淡 小字"></span>
     </details>
+    <details id="資料欄">
+      <summary class="欄名">📚 資料(ファイルの集まり。会話に付けると、モデルが探して答えに使います)</summary>
+      <ul id="資料一覧"></ul>
+      <div class="行 資料追加">
+        <input id="資料名" placeholder="新しい集まりの名前(例: 社内の手引き)" aria-label="新しい集まりの名前" maxlength="100" autocomplete="off">
+        <input id="資料型" list="資料型候補" placeholder="nomic-embed-text" aria-label="埋め込みのモデル" title="埋め込みのモデル(ollama pull で入れておきます。日本語の文書なら bge-m3 がおすすめです)" autocomplete="off">
+        <datalist id="資料型候補"><option value="nomic-embed-text"><option value="bge-m3"><option value="mxbai-embed-large"></datalist>
+        <button id="資料作る" type="button" class="小">作る</button>
+      </div>
+      <span id="資料様子" class="淡 小字"></span>
+      <input id="資料ファイル" type="file" multiple hidden accept=".pdf,.txt,.md,.markdown,.csv,.json,.html,.htm,.py,.js,.ts,.go,.rs,.c,.h,.java,.suru,text/*,application/pdf">
+    </details>
     <details id="帳欄">
       <summary class="欄名">🧠 モデル帳(Ollama のモデルの大きさ・能力と、調べた特徴・点数)</summary>
       <div class="行 決まり行">
@@ -165,5 +177,6 @@
 <script src="動き.js"></script>
 <script src="頁.js"></script>
 <script src="添付.js"></script>
+<script src="資料.js"></script>
 </body>
 </html>

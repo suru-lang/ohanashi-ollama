@@ -381,3 +381,10 @@ body.入口面 { display: block; overflow: auto; }
 #記憶一覧 input { flex: 1; min-width: 0; }
 #設定欄 .記憶追加 { gap: 6px; align-items: center; flex-wrap: nowrap; }
 #設定欄 .記憶追加 input { flex: 1; min-width: 0; }
+#資料一覧 { list-style: none; margin: 4px 0; padding: 0; max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+#資料一覧 .資料頭 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#資料一覧 .資料名 { font-weight: 600; }
+#資料一覧 .資料文書 { list-style: none; margin: 4px 0 0 24px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+#資料一覧 .資料文書 li { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
+#設定欄 .資料追加 { gap: 6px; align-items: center; flex-wrap: wrap; }
+#設定欄 .資料追加 input { flex: 1; min-width: 8em; }
