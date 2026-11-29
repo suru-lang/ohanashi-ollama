@@ -29,7 +29,7 @@ A web app for chatting in the browser with LLMs from [Ollama](https://ollama.com
 Requirements:
 
 - [Ollama](https://ollama.com/download) and at least one model (`ollama pull llama3.2` and so on)
-- Suru 0.9.1 or later (`kumu` and clang). See the [Suru README](https://github.com/suru-lang/suru#installing) for installation
+- Suru 0.13.0 or later (`kumu` and clang). See the [Suru README](https://github.com/suru-lang/suru#installing) for installation
 - libsqlite3 and OpenSSL (`kumu` shows how to install them if missing)
   - macOS: `brew install sqlite openssl@3` and `export PKG_CONFIG_PATH="$(brew --prefix sqlite)/lib/pkgconfig:$(brew --prefix openssl@3)/lib/pkgconfig"`
   - Debian, Ubuntu: `sudo apt install libsqlite3-dev libssl-dev`
@@ -538,6 +538,12 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 
 1. **Suru 0.9.1 or later is required.** The libraries it uses, http 0.7.0 and sqlite 0.4.0, write their C functions with 「以下は外部の入出力動作です … 以上です」, which Suru 0.9.1 introduced. A `kumu` older than that can't build them.
 2. **The app has no C functions.** The `system` used by the sandbox was replaced with the standard 「プロセス」 (see "Sandbox"). Only the libraries call C functions.
+
+### Suru 0.13
+
+1. **Suru 0.13.0 or later is required.** JSON objects are written one member per line with 【JSON物】, and one-element lists with `X だけ`, both new in Suru 0.13.0. The http library is now 0.10.0.
+2. **The code passes the new lint rules.** `kumu 点検` of Suru 0.13 warns about lines wider than 200, 5 nested parentheses, an anonymous function inside another, and names with 「して」 inside (suru-lang/suru#250). Long lines continue on a deeper-indented line, deep parts get names with 「ただし」 or 【JSON物】, and `移して複製する` became `退避複製する`.
+3. **The sandbox uses 「プロセス」's 実行結果.** 「プロセス」 has its own record `実行結果` with the same fields, and defining it again in 砂場.suru is now an error, so 砂場.suru uses that one.
 
 ## Future candidates
 

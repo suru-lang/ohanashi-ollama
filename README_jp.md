@@ -29,7 +29,7 @@
 要るもの:
 
 - [Ollama](https://ollama.com/download) と、モデルを1つ以上(`ollama pull llama3.2` など)
-- する 本体 0.9.1 以上(`kumu` と clang)。入れ方は [する の README](https://github.com/suru-lang/suru#入れ方)
+- する 本体 0.13.0 以上(`kumu` と clang)。入れ方は [する の README](https://github.com/suru-lang/suru#入れ方)
 - libsqlite3 と OpenSSL(`kumu` が足りなければ入れ方を出します)
   - macOS: `brew install sqlite openssl@3` と `export PKG_CONFIG_PATH="$(brew --prefix sqlite)/lib/pkgconfig:$(brew --prefix openssl@3)/lib/pkgconfig"`
   - Debian・Ubuntu: `sudo apt install libsqlite3-dev libssl-dev`
@@ -538,6 +538,12 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 
 1. **する 0.9.1 以上が要る。** 使うライブラリの http 0.7.0 と sqlite 0.4.0 が、C の関数を 0.9.1 で入った「以下は外部の入出力動作です … 以上です」で書いているためです。それより古い `kumu` では組めません。
 2. **アプリには C の関数がない。** 砂場で使っていた `system` は、標準の「プロセス」に置きかえました(「砂場」)。C の関数を呼ぶのはライブラリの中だけです。
+
+### する 0.13
+
+1. **する 0.13.0 以上が要る。** JSON の物を【JSON物】で1行に1項目で書き、要素が1つのリストを `X だけ` で書いています。どちらも する 0.13.0 で入りました。http ライブラリは 0.10.0 にしました。
+2. **新しい点検の決まりに合わせる。** する 0.13 の `kumu 点検` は、幅が 200 を超える行・5重のかっこ・無名関数の中の無名関数・「して」の入った名前を知らせます(suru-lang/suru#250)。長い行は深く字下げした次の行に続け、深いところは「ただし」か【JSON物】で名前を付け、`移して複製する` は `退避複製する` にしました。
+3. **砂場は「プロセス」の 実行結果 を使う。** 「プロセス」に同じ欄の組 `実行結果` があり、砂場.suru でもう一度定義するとエラーになるので、そちらを使います。
 
 ## 今後の候補
 
