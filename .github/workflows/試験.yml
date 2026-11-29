@@ -207,6 +207,18 @@ jobs:
           curl -s -X POST -d '{"role":"user","content":"x","attachments":[{"kind":"image","name":"a.gif","type":"image/gif","data":"AAAA"}]}' $B/api/threads/$T3/messages | grep -F '{"error":"画像は PNG か JPEG で送ってください(a.gif は image/gif)"}'
           curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{"role":"user","content":"x","attachments":[{"kind":"image","name":"a","type":"image/png","data":"!!"}]}' $B/api/threads/$T3/messages | grep -x 400
           curl -s -X POST -d '{"role":"assistant","content":"x","attachments":[{"kind":"text","name":"a","text":"b"}]}' $B/api/threads/$T3/messages | grep -F '{"error":"添付は問い(role が user)にだけ付けられます"}'
+          # 書き出す: 会話は Markdown(添付は名前だけ)、スレッドだけは JSON にもできる。題の名前のファイルとして落とさせる
+          curl -s -D 出力/書出見出し $B/api/conversations/1/export > 出力/書出.md
+          grep -i "^content-type: text/markdown; charset=utf-8" 出力/書出見出し
+          grep -i "^content-disposition: attachment; filename\*=UTF-8''" 出力/書出見出し
+          grep -Fx -e '- モデル: 偽' 出力/書出.md
+          grep -Fx '### 🙂 問い' 出力/書出.md
+          grep -Fx '📎 点.png、メモ.txt' 出力/書出.md
+          curl -s "$B/api/threads/$T2/export?format=json" | grep -F '"format":"ohanashi-export","version":1,"conversation":{"id":1,'
+          curl -s "$B/api/threads/$T2/export?format=json" | grep -F '"content":"これは何","attachments":[{"id":1,"kind":"image","name":"点.png",'
+          curl -s -o /dev/null -w '%{http_code}\n' $B/api/threads/999/export | grep -x 404
+          curl -s -o /dev/null -w '%{http_code}\n' $B/api/conversations/999/export | grep -x 404
+          curl -s -o /dev/null -w '%{http_code}\n' -X POST $B/api/conversations/1/export | grep -x 405
           curl -s -X DELETE $B/api/conversations/1 | grep -F '{"deleted":true}'
           # 会話を消すと添付も消える
           curl -s -o /dev/null -w '%{http_code}\n' $B/api/attachments/1 | grep -x 404

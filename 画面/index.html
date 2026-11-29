@@ -79,6 +79,14 @@
       <label class="並び">📏 文脈の長さ(num_ctx) <select id="文脈長" aria-label="文脈の長さ"></select></label>
       <span id="文脈案内" class="淡 小字"></span>
     </div>
+    <div class="行" id="書出欄" hidden>
+      <span class="並び">⬇ 書き出す
+        <button id="書出MD" type="button" class="小" title="この会話を Markdown のファイルにして落とします">Markdown</button>
+        <button id="書出JSON" type="button" class="小" title="この会話を JSON のファイルにして落とします(設定・決まり・添付の目録も入ります)">JSON</button>
+      </span>
+      <label class="並び"><input id="書出筋" type="checkbox"> 開いているスレッドだけ</label>
+      <label class="並び"><input id="書出途中" type="checkbox"> 途中経過(道具の跡)も入れる</label>
+    </div>
     <label class="並び" id="砂場網欄" hidden><input id="砂場網" type="checkbox"> 💻 砂場からインターネットにつなぐ(pip install・apt-get install を使えるようにする)</label>
     <details id="作業欄" hidden>
       <summary class="欄名">📁 作業フォルダ(この会話の砂場のファイル。押すと落とせます)</summary>

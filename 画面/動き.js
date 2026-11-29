@@ -745,12 +745,30 @@ function 設定欄表示() {
   $("温度").value = 温度 < 0 ? 0.8 : 温度;
   $("温度値").textContent = $("温度").value;
   $("砂場網").checked = 今 ? 今.network : false;
+  $("書出欄").hidden = !今;
   $("メモ").value = 今 ? (今.memo || "") : "";
   メモ字数表示();
   文脈選択表示();
   倉一覧表示();
   決まり一覧表示();
 }
+
+// 会話(「開いているスレッドだけ」なら開いているスレッド)を書き出す。サーバーが attachment で返すので、画面はそのまま
+function 書き出す(形) {
+  if (!今) return;
+  const 元 = $("書出筋").checked && 筋 ? `/api/threads/${筋.id}` : `/api/conversations/${今.id}`;
+  const 問 = new URLSearchParams();
+  if (形 === "json") 問.set("format", "json");
+  if ($("書出途中").checked) 問.set("progress", "1");
+  const a = document.createElement("a");
+  const 文 = 問.toString();
+  a.href = `${元}/export${文 ? "?" + 文 : ""}`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+$("書出MD").addEventListener("click", () => 書き出す("md"));
+$("書出JSON").addEventListener("click", () => 書き出す("json"));
 
 const メモ上限 = 8000;
 function メモ字数表示() {
