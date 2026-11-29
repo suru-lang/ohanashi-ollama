@@ -59,6 +59,7 @@ jobs:
           B=http://127.0.0.1:8090
           curl -s -o /dev/null -w '%{http_code} %{content_type}\n' $B/ | grep -x '200 text/html; charset=utf-8'
           curl -s $B/api/info | grep -F '"version":"0.0.0-偽","web":true'
+          curl -s $B/api/status | grep -Fx '{"ok":true,"loaded":[{"name":"偽","size":2000000000,"vram":1000000000,"expires":"2026-11-29T15:00:00Z"}]}'
           curl -s $B/api/models | tee 出力/モデル | grep -F '{"models":["偽","偽-考える","偽-見える","偽-大"],"catalog":[{"name":"偽","capabilities":["completion"],"size":1000000000,"family":"偽族","params":1.5,"quantization":"Q4_K_M","context":4096,"summary":"","scores":null,'
           grep -F '{"name":"偽-大","capabilities":["completion","tools"],' 出力/モデル
           grep -F '"recommended":{"会話":{"name":"偽-大","reason":"点数がまだないので、一番大きいモデル"},"コーディング":{"name":"偽-大",' 出力/モデル

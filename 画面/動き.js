@@ -17,6 +17,8 @@
 // 決まり(モデルに守ってほしいことを書いた文書)は api/rules でしまい、⚙ で会話に付けます(会話の rules に番号を順に)。
 // サーバーは、付けた決まりと会話の指示を1つの指示(system)にまとめて送ります。砂場か GitHub を使う答えでは、
 // 作業フォルダのリポジトリの OHANASHI.md・AGENTS.md・CLAUDE.md も読み、読んだときは {"notice":…} で知らせます。
+// 答えを待っている間は、答えの下に、今の段階と経過の秒を出します(待ち様子)。1文字目が届くまでは Ollama は何も送らないので、
+// その間は api/status(Ollama の /api/ps)をときどき聞き、モデルを読み込んでいる途中か、つながらないかを出します。
 // 画面を見ていない間に答えが終わったら、タブの題の頭に「✅ 」(失敗は「⚠️ 」)を付け、⚙ で入れていればブラウザの通知も出します(通知.js)。
 
 const $ = (id) => document.getElementById(id);
@@ -1027,6 +1029,59 @@ function 送受中にする(中) {
   else 会話欄.querySelectorAll(".作り直す, .失敗").forEach((b) => b.remove());
 }
 
+// 答えを待っている間の様子の行。段階は 待ち(Ollama の返事を待つ)・ウェブ・道具・考え・答え。
+// 待ちとウェブの間は api/status を 3 秒ごとに聞き、モデルが読み込み済みかを見る(/api/ps は読み込み終わったモデルだけを返す)
+const 様子を聞く間 = 3000;
+
+function 待ち様子を作る(el, モデル名, 初めの段) {
+  const 欄 = document.createElement("div");
+  欄.className = "待ち様子 淡 小字";
+  el.querySelector(".道具").before(欄);
+  const 始め = Date.now();
+  let 段 = 初めの段, 段始め = 始め, 語数 = 0, Ollama = null, 聞いた時 = 0, 聞き中 = false;
+  const 秒 = (t) => Math.floor((Date.now() - t) / 1000);
+  const 段にする = (新) => { if (段 !== 新) { 段 = 新; 段始め = Date.now(); 語数 = 0; } };
+  const 様子を聞く = async () => {
+    聞き中 = true;
+    聞いた時 = Date.now();
+    try { Ollama = await API("status"); } catch (e) { Ollama = { ok: false, error: e.message }; }
+    聞き中 = false;
+    書く();
+  };
+  const 待ち文 = () => {
+    if (!Ollama) return "⏳ Ollama の返事を待っています…";
+    if (!Ollama.ok) return `⚠ Ollama につながりません(${Ollama.error})`;
+    const m = (Ollama.loaded || []).find((x) => x.name === モデル名 || x.name === `${モデル名}:latest`);
+    if (!m) return `📦 ${モデル名} を読み込んでいます…(大きいモデルは 1 分ほどかかることがあります)`;
+    const GPU = m.size > 0 ? Math.round((m.vram / m.size) * 100) : 100;
+    return `⏳ Ollama が送った文を読んでいます…` + (GPU < 100 ? `(GPU ${GPU}%・残りは CPU なので遅めです)` : "");
+  };
+  const 書く = () => {
+    const 経 = 秒(段始め), 総 = 秒(始め);
+    let 文;
+    if (段 === "答え" || 段 === "考え") {
+      const 速さ = 経 > 0 ? ` · ${(語数 / 経).toFixed(1)} トークン/秒` : "";
+      文 = `${段 === "答え" ? "✍ 答えています" : "💭 考えています"}… ${語数} トークン${速さ}`;
+    } else if (段 === "ウェブ") 文 = "🌐 ウェブで調べています…";
+    else if (段 === "道具") 文 = "🔧 道具を動かしています…";
+    else 文 = 待ち文();
+    欄.textContent = `${文} · ${経} 秒` + (総 !== 経 ? `(全部で ${総} 秒)` : "");
+    if ((段 === "待ち" || 段 === "ウェブ") && !聞き中 && Date.now() - 聞いた時 >= 様子を聞く間) 様子を聞く();
+  };
+  const 時計 = setInterval(書く, 1000);
+  書く();
+  return {
+    届いた(通知) {
+      if (通知.content) { 段にする("答え"); 語数++; }
+      else if (通知.thinking) { 段にする("考え"); 語数++; }
+      else if (通知.running) 段にする("道具");
+      else if (通知.tool || 通知.sources || (通知.notice && 段 === "ウェブ")) 段にする("待ち");
+      書く();
+    },
+    止める() { clearInterval(時計); 欄.remove(); },
+  };
+}
+
 // 今の会話の答えを Ollama に作ってもらい、届いたところから出す。終わったら(止めても)答えを保存する
 async function 答えてもらう() {
   const el = 発言を足す("assistant", "");
@@ -1035,6 +1090,7 @@ async function 答えてもらう() {
   const ウェブ = ウェブ中(), 砂場 = 砂場中();
   // 今していること。道具を使っている間は、畳んだ途中経過の題に出す
   let 様子 = !ウェブ && 砂場 ? "💻 砂場を用意しています…" : "";
+  const 待ち = 待ち様子を作る(el, 今 ? 今.model : モデル欄.value, ウェブ ? "ウェブ" : 砂場 ? "道具" : "待ち");
   const 調べ欄 = document.createElement("div");
   調べ欄.className = "調べ";
   if (ウェブ) { 調べ欄.textContent = "🌐 ウェブで調べています…"; el.prepend(調べ欄); }
@@ -1066,6 +1122,7 @@ async function 答えてもらう() {
       出典 = 出典足し(出典, 通知.tool.sources);
     }
     if (!調べ欄.isConnected && 通知.notice) el.prepend(調べ欄);
+    待ち.届いた(通知);
     if (!描く予定) { 描く予定 = true; requestAnimationFrame(描く); }
   };
   let 止めた = false;
@@ -1080,6 +1137,7 @@ async function 答えてもらう() {
     else 誤り = String(e.message || e);
   }
   待つ = false;
+  待ち.止める();
   描く();
   el.classList.remove("待ち");
   if (答え) {
