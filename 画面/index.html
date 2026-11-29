@@ -110,6 +110,16 @@
       </div>
       <span id="倉案内" class="淡 小字"></span>
     </div>
+    <details id="記憶欄">
+      <summary class="欄名">🗂 記憶(どの会話でも、モデルが「覚えていること」として読みます)</summary>
+      <label class="並び"><input id="記憶使う" type="checkbox" checked> 記憶を使う(道具を使えるモデルは、自分で覚える・忘れることもします)</label>
+      <ul id="記憶一覧"></ul>
+      <div class="行 記憶追加">
+        <input id="記憶文" placeholder="例: 答えは日本語で、短く" aria-label="足す記憶" maxlength="500" autocomplete="off">
+        <button id="記憶足す" type="button" class="小">足す</button>
+      </div>
+      <span id="記憶様子" class="淡 小字"></span>
+    </details>
     <details id="帳欄">
       <summary class="欄名">🧠 モデル帳(Ollama のモデルの大きさ・能力と、調べた特徴・点数)</summary>
       <div class="行 決まり行">

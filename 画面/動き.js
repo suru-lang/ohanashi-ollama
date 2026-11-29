@@ -562,6 +562,11 @@ function 柵閉じ(文) {
   return 数 % 2 ? 文 + "\n```" : 文;
 }
 
+// 跡に要約(summary)だけを書く道具: GitHub・ウェブ・記憶
+function 要約道具である(名) {
+  return /^(github|web)_/.test(名 || "") || 名 === "remember" || 名 === "forget";
+}
+
 function 道具跡文(t) {
   const 囲 = "~~~~";
   if (t.name === "run") {
@@ -573,7 +578,7 @@ function 道具跡文(t) {
     const 言語 = 拡張子言語[(t.path || "").split(".").pop()] || "";
     return `\n\n📝 \`${t.path}\`(${t.output})\n\n${囲}${言語}\n${(t.content || "").replace(/\n$/, "")}\n${囲}\n\n`;
   }
-  if (/^(github|web)_/.test(t.name || "")) return `\n\n${t.summary || t.name}\n\n`;
+  if (要約道具である(t.name)) return `\n\n${t.summary || t.name}\n\n`;
   if (t.name === "make_document") return `\n\n${t.code ? "⚠ " : ""}${t.output || ""}\n\n`;
   return `\n\n${t.name}: ${t.output || ""}\n\n`;
 }
@@ -632,6 +637,49 @@ async function 作業一覧読込() {
   }
 }
 $("作業欄").addEventListener("toggle", () => { if ($("作業欄").open) 作業一覧読込(); });
+
+// --- 記憶(会話をまたいで覚えていること。⚙ の「🗂 記憶」) ---
+
+// 道 に 要求 を送り、返ってきた記憶の一覧 {"enabled":…,"memories":[…]} を出す
+async function 記憶頼む(道 = "/api/memories", 要求 = undefined) {
+  try {
+    const r = await fetch(道, 要求);
+    const j = await r.json();
+    if (!r.ok) { $("記憶様子").textContent = j.error || "できませんでした"; return false; }
+    記憶表示(j);
+    return true;
+  } catch { $("記憶様子").textContent = "記憶を読めませんでした"; return false; }
+}
+
+function 記憶表示(j) {
+  $("記憶使う").checked = j.enabled;
+  const 一覧 = $("記憶一覧");
+  一覧.replaceChildren();
+  for (const m of j.memories) {
+    const li = document.createElement("li");
+    const 文 = Object.assign(document.createElement("input"), { value: m.content, maxLength: 500 });
+    文.setAttribute("aria-label", `記憶 ${m.id}`);
+    const 保存 = Object.assign(document.createElement("button"), { type: "button", className: "小", textContent: "保存", disabled: true });
+    const 消す = Object.assign(document.createElement("button"), { type: "button", className: "小", textContent: "消す" });
+    文.addEventListener("input", () => { 保存.disabled = 文.value.trim() === m.content; });
+    保存.addEventListener("click", () => 記憶頼む(`/api/memories/${m.id}`, { method: "PUT", body: JSON.stringify({ content: 文.value }) }));
+    消す.addEventListener("click", () => 記憶頼む(`/api/memories/${m.id}`, { method: "DELETE" }));
+    li.append(Object.assign(document.createElement("span"), { className: "淡 小字", textContent: `[${m.id}]` }), 文, 保存, 消す);
+    一覧.append(li);
+  }
+  $("記憶様子").textContent = j.memories.length
+    ? `${j.memories.length} 個を覚えています。` + (j.enabled ? "" : "(今は使っていません)")
+    : "まだ何も覚えていません。" + (j.enabled ? "下に書いて足すか、会話の中で「覚えておいて」と頼んでください。" : "");
+}
+
+$("記憶欄").addEventListener("toggle", () => { if ($("記憶欄").open) 記憶頼む(); });
+$("記憶使う").addEventListener("change", () => 記憶頼む("/api/memories", { method: "PUT", body: JSON.stringify({ enabled: $("記憶使う").checked }) }));
+$("記憶足す").addEventListener("click", async () => {
+  const 文 = $("記憶文").value.trim();
+  if (!文) return;
+  if (await 記憶頼む("/api/memories", { method: "POST", body: JSON.stringify({ content: 文 }) })) $("記憶文").value = "";
+});
+$("記憶文").addEventListener("keydown", (e) => { if (e.key === "Enter" && !変換中(e)) { e.preventDefault(); $("記憶足す").click(); } });
 $("作業読直").addEventListener("click", 作業一覧読込);
 
 // 道具で調べた出典を、前の出典に足す(同じ URL は1つにする)
@@ -1192,11 +1240,11 @@ async function 答えてもらう() {
     if (通知.context) 上限 = 通知.context.limit;
     if (通知.sources) { 出典 = 通知.sources; 調べ欄.textContent = `🌐 ウェブの ${出典.length} 件を読みました`; }
     if (通知.notice) 調べ欄.textContent = `${通知.notice}`;
-    if (通知.running) 様子 = /^(🐙|🔍|🌐)/u.test(通知.running) ? 通知.running : `💻 動かしています: ${通知.running}`;
+    if (通知.running) 様子 = /^(🐙|🔍|🌐|🗂)/u.test(通知.running) ? 通知.running : `💻 動かしています: ${通知.running}`;
     if (通知.files) 答え = 柵閉じ(答え) + ファイル文(会話番号, 通知.files);
     if (通知.tool) {
       答え = 柵閉じ(答え) + 道具文(通知.tool);
-      様子 = /^(github|web)_/.test(通知.tool.name || "") ? 通知.tool.summary : "💻 砂場で動かしました";
+      様子 = 要約道具である(通知.tool.name) ? 通知.tool.summary : "💻 砂場で動かしました";
       出典 = 出典足し(出典, 通知.tool.sources);
     }
     if (!調べ欄.isConnected && 通知.notice) el.prepend(調べ欄);

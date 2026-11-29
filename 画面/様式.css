@@ -355,3 +355,10 @@ button.切替:disabled { opacity: 0.45; cursor: not-allowed; }
 .帳編集 { display: flex; flex-direction: column; gap: 6px; }
 .帳編集 textarea, .帳編集 input:not([type]) { width: 100%; padding: 5px 8px; border: 1px solid var(--線); border-radius: 10px; background: var(--面); }
 .帳編集 input[type="number"] { width: 3.5em; margin-left: 4px; }
+
+/* 記憶(会話をまたいで覚えていること) */
+#記憶一覧 { list-style: none; margin: 4px 0; padding: 0; max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+#記憶一覧 li { display: flex; gap: 6px; align-items: center; }
+#記憶一覧 input { flex: 1; min-width: 0; }
+#設定欄 .記憶追加 { gap: 6px; align-items: center; flex-wrap: nowrap; }
+#設定欄 .記憶追加 input { flex: 1; min-width: 0; }

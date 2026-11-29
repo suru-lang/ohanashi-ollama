@@ -15,6 +15,7 @@ A web app for chatting in the browser with LLMs from [Ollama](https://ollama.com
 - Markdown in answers (code, lists, tables and so on) is rendered, and code can be copied with "写す" (copy)
 - Each conversation has its own instructions (system prompt) and temperature
 - Keep "📜 決まり" (rules) you want the model to follow, such as "rules for writing code", under names, and attach them to conversations under ⚙ (any number). Rules are read for every answer, so editing one affects every conversation it is attached to. You can also choose rules attached to new conversations from the start. For answers using the sandbox or GitHub, the `OHANASHI.md` (or else `AGENTS.md` or `CLAUDE.md`) of repositories in the work folder is read as rules too
+- "🗂 記憶" (memory): things the model should read in every conversation, such as your preferences and environment. Models that can use tools remember on their own as you talk (`remember`) and forget on request (`forget`). Under ⚙ you can view, add, edit, delete, or turn it off
 - The in-progress thoughts of thinking models (qwen3, deepseek-r1 and so on) and the traces of sandbox and GitHub tool use are shown folded under "途中経過" (progress) (click to open)
 - With "💻 砂場" on, the model writes and runs code in a Docker container and checks the results before answering (needs Docker and a model that can use tools). Per conversation, the container can also be allowed to reach the internet for pip and apt
 - "作り直す" (regenerate) the last answer, or "もう一度" (retry) after a failure
@@ -173,6 +174,15 @@ Pressing "Markdown" or "JSON" at "⬇ 書き出す" (export) under ⚙ downloads
 - The progress of answers (tool traces) is left out by default. Checking "途中経過(道具の跡)も入れる" ("include progress (tool traces)") includes it
 
 From `curl` and so on, export with `GET /api/conversations/NUMBER/export` (`?format=json` for JSON, `?progress=1` to include progress).
+
+### Remembering across conversations
+
+"🗂 記憶" (memory) under ⚙ lists the things the model reads in every conversation. On each answer, they are added to the end of the instructions as "# 覚えていること" ("things I remember") (newest first, up to 4000 characters).
+
+- When the conversation's model can use tools (🔧 in the model notebook), it gets the tools `remember` and `forget`. Ask like "keep your answers short, remember that", and the model saves it as one short sentence. If it's wrong, ask "forget that". The answer shows "🗂 覚えました: …" ("remembered: …")
+- Under ⚙ you can add, edit and delete by hand. Unchecking "記憶を使う" ("use memory") neither adds them to the instructions nor gives the tools
+- Each memory is up to 500 characters, and up to 200 are kept. Don't store secrets such as passwords (the model is asked not to either)
+- 📒 メモ (memo) belongs to one conversation, and 📜 決まり (rules) are written by you. Memory is shared by every conversation, and the model can write it too
 
 ### Searching the web
 
@@ -333,6 +343,7 @@ The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") i
 | [本体.suru](本体.suru) | The server: answers per route, WebSocket, streaming Ollama's answers to the browser |
 | [会話帳.suru](会話帳.suru) | Stores conversations, threads and messages in SQLite |
 | [書出.suru](書出.suru) | Exports conversations and threads as Markdown and JSON |
+| [記憶.suru](記憶.suru) | Stores memory across conversations, and turns it into text for the instructions and the tools `remember` and `forget` |
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library, and estimates the amount (tokens) sent |
 | [ウェブ検索.suru](ウェブ検索.suru) | Searches with SearXNG or Ollama's web search API and makes instructions and sources for the model |
 | [ウェブ道具.suru](ウェブ道具.suru) | The tools with which the model searches the web on its own (`web_search` and `web_fetch`): reading pages, taking the text out of HTML, refusing local addresses |
@@ -364,6 +375,8 @@ Dependencies are [suru-lang/http](https://github.com/suru-lang/http) (HTTP, WebS
 | `POST /api/conversations` | Create a conversation together with its first thread `{"model":…,"mode":"会話" or "コーディング","rules":[rule numbers, …]}` (without `rules`, the default rules and the mode's occasion rules are attached; without `model`, the model notebook's recommendation) |
 | `GET・PUT・DELETE /api/conversations/NUMBER` | Read the conversation (settings and `"threads":[{"id":…,"title":…,"updated":…}]`); change the title, model, instructions, temperature, sandbox network (`"network":bool`), GitHub repositories (`"repos":[{"repo":…,"write":bool}]`), memo (`"memo":…`, up to 8,000 characters), mode (`"mode":…`; changing it reattaches the occasion rules) attached rules (`"rules":[rule numbers, …]`, combined in this order) and context length (`"context":tokens`, 0 for Ollama's default); delete it (threads and messages too) |
 | `GET・POST /api/rules` | The list of rules `[{"id":…,"name":…,"default":bool,"length":characters,"updated":…,"uses":number of conversations attached,"scene":occasion}, …]`; create a rule `{"name":…,"content":…,"scene":"" or "いつも" or "会話" or "コーディング"}` (the older `"default":bool` also works) (names up to 100 characters, contents up to 8,000) |
+| `GET・POST・PUT /api/memories` | Read memory across conversations `{"enabled":bool,"memories":[{"id":…,"content":…,"conversation":the conversation it was learned in (0 if added by hand),"updated":…}, …]}`, add `{"content":…}` (up to 500 characters), or turn it on or off `{"enabled":bool}` (all return the list) |
+| `PUT・DELETE /api/memories/NUMBER` | Rewrite a memory `{"content":…}` or delete it (both return the list) |
 | `GET・PUT・DELETE /api/rules/NUMBER` | Read the rule `{"id":…,"name":…,"content":…,"default":bool,"scene":…}`; change it (only the items in the body); delete it (it is detached from conversations) |
 | `GET /api/conversations/NUMBER/files` | The list of files in the sandbox's work folder (`作業/CONVERSATION_NUMBER`) `{"files":[{"path":…,"size":…,"modified":…,"dir":bool}, …],"truncated":bool}` (excluding `.git`; cloned repositories only by folder name; up to 500) |
 | `GET /api/conversations/NUMBER/files/PATH` | A file in the work folder (`Content-Disposition: attachment`; PDFs and images `inline` with `?view=1`) |
@@ -610,6 +623,14 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 4. **The JSON format has a name and version.** So it can be imported later, it carries `"format":"ohanashi-export"` and `"version":1`. The conversation has the same shape as `GET /api/conversations/NUMBER`, except that `"threads"` is a list of thread contents (with messages).
 5. **Threads in creation order.** The list is ordered by most recent activity, but exports list threads in creation order so they read naturally.
 6. **The file name comes from the title.** Characters that can't be used in file names (`/ \ : * ? " < > |`, newlines and tabs) become "_", and it is cut to 80 characters. Without a title it is "会話". For a single thread it is "conversation title - thread title".
+
+### Memory
+
+1. **Stored in the same database as the conversations.** A `記憶` table (number, content, the conversation it was learned in, time) and a `値` table holding whether memory is on were added. Numbers use `AUTOINCREMENT` and are not reused after deletion (so that a model calling `forget` with an old number doesn't delete another memory). When the database is per person, memory is per person too.
+2. **Added to the end of the instructions.** After the rules, the conversation's instructions and the memo, a "# 覚えていること" heading and "- [number] text" items are added. The number is for `forget`. To keep it from growing too long, it takes the newest up to 4000 characters (older ones are left out of the instructions but not deleted). It is counted in the context length estimate too.
+3. **The tools go only to models that can use tools.** Only when memory is on and the model can use tools does it get `remember`, `forget` and guidance on using them. Models that can't use tools still read the memories.
+4. **The same text is kept once.** Remembering the same text again returns the earlier number. Up to 200 are kept; when full it refuses and asks for unneeded ones to be deleted.
+5. **Remembered without confirming.** What was remembered is shown in the answer as "🗂 覚えました: …" and can be edited under ⚙, so there is no confirmation before remembering.
 
 ## Future candidates
 
