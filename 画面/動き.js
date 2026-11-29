@@ -10,6 +10,8 @@
 // {"github":true} も送ると、モデルが会話のリポジトリ(⚙ で足す。Read か Write)を GitHub から読みます。
 // Write のリポジトリには、モデルが確かめずに issue を書きます(github_issue)。
 // 読む前に {"running":…}、読んだ後に {"tool":{"name":"github_…","summary":…}} が届き、summary の1行を答えに残します。
+// ウェブ検索が使えて、モデルが道具を使えるときは、モデルが答えの途中で自分で調べます(web_search・web_fetch)。
+// そのときも {"running":…} と {"tool":{"name":"web_…","summary":…,"sources":[…]}} が届き、summary の1行を残して、sources を出典に足します。
 // WebSocket につなげないときは、POST api/chat で同じ JSON を1行ずつ受け取ります。
 // 考えと道具を使った跡は、最後の答えの上の、はじめは閉じた「途中経過」の欄に入れます(読み込んだ会話でも)。
 // 決まり(モデルに守ってほしいことを書いた文書)は api/rules でしまい、⚙ で会話に付けます(会話の rules に番号を順に)。
@@ -563,7 +565,7 @@ function 道具跡文(t) {
     const 言語 = 拡張子言語[(t.path || "").split(".").pop()] || "";
     return `\n\n📝 \`${t.path}\`(${t.output})\n\n${囲}${言語}\n${(t.content || "").replace(/\n$/, "")}\n${囲}\n\n`;
   }
-  if ((t.name || "").startsWith("github_")) return `\n\n${t.summary || t.name}\n\n`;
+  if (/^(github|web)_/.test(t.name || "")) return `\n\n${t.summary || t.name}\n\n`;
   if (t.name === "make_document") return `\n\n${t.code ? "⚠ " : ""}${t.output || ""}\n\n`;
   return `\n\n${t.name}: ${t.output || ""}\n\n`;
 }
@@ -623,6 +625,13 @@ async function 作業一覧読込() {
 }
 $("作業欄").addEventListener("toggle", () => { if ($("作業欄").open) 作業一覧読込(); });
 $("作業読直").addEventListener("click", 作業一覧読込);
+
+// 道具で調べた出典を、前の出典に足す(同じ URL は1つにする)
+function 出典足し(前, 足し) {
+  if (!Array.isArray(足し)) return 前;
+  const 済 = new Set(前.map((x) => x.url));
+  return 前.concat(足し.filter((x) => x && x.url && !済.has(x.url) && 済.add(x.url)));
+}
 
 // 出典を答えの終わりに足す Markdown。題の [ ] と URL の ( ) は、リンクの書き方を壊さないように替える
 function 出典文(群) {
@@ -1049,9 +1058,13 @@ async function 答えてもらう() {
     if (通知.stats) 統計 = 通知.stats;
     if (通知.sources) { 出典 = 通知.sources; 調べ欄.textContent = `🌐 ウェブの ${出典.length} 件を読みました`; }
     if (通知.notice) 調べ欄.textContent = `${通知.notice}`;
-    if (通知.running) 様子 = 通知.running.startsWith("🐙") ? 通知.running : `💻 動かしています: ${通知.running}`;
+    if (通知.running) 様子 = /^(🐙|🔍|🌐)/u.test(通知.running) ? 通知.running : `💻 動かしています: ${通知.running}`;
     if (通知.files) 答え = 柵閉じ(答え) + ファイル文(会話番号, 通知.files);
-    if (通知.tool) { 答え = 柵閉じ(答え) + 道具文(通知.tool); 様子 = (通知.tool.name || "").startsWith("github_") ? 通知.tool.summary : "💻 砂場で動かしました"; }
+    if (通知.tool) {
+      答え = 柵閉じ(答え) + 道具文(通知.tool);
+      様子 = /^(github|web)_/.test(通知.tool.name || "") ? 通知.tool.summary : "💻 砂場で動かしました";
+      出典 = 出典足し(出典, 通知.tool.sources);
+    }
     if (!調べ欄.isConnected && 通知.notice) el.prepend(調べ欄);
     if (!描く予定) { 描く予定 = true; requestAnimationFrame(描く); }
   };
