@@ -75,6 +75,10 @@
       <label class="並び"><input id="温度既定" type="checkbox" checked> 温度はモデルの既定</label>
       <label class="並び">温度 <input id="温度" type="range" min="0" max="2" step="0.1" value="0.8" disabled> <output id="温度値">0.8</output></label>
     </div>
+    <div class="行">
+      <label class="並び">📏 文脈の長さ(num_ctx) <select id="文脈長" aria-label="文脈の長さ"></select></label>
+      <span id="文脈案内" class="淡 小字"></span>
+    </div>
     <label class="並び" id="砂場網欄" hidden><input id="砂場網" type="checkbox"> 💻 砂場からインターネットにつなぐ(pip install・apt-get install を使えるようにする)</label>
     <details id="作業欄" hidden>
       <summary class="欄名">📁 作業フォルダ(この会話の砂場のファイル。押すと落とせます)</summary>
@@ -133,10 +137,12 @@
     <button id="送る" type="submit" class="主">送る</button>
     <button id="止める" type="button" hidden>止める</button>
   </form>
+  <div id="文脈欄" class="小字" hidden><span id="文脈字"></span><span class="文脈棒" aria-hidden="true"><span id="文脈棒中"></span></span></div>
 </div>
 <script src="書式.js"></script>
 <script src="道.js"></script>
 <script src="通知.js"></script>
+<script src="文脈.js"></script>
 <script src="動き.js"></script>
 <script src="頁.js"></script>
 <script src="添付.js"></script>
