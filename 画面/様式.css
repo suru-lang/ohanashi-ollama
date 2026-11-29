@@ -250,6 +250,24 @@ textarea {
   background: var(--面);
 }
 #添付欄:not([hidden]) + form { border-top: none; }
+
+/* --- 文脈の目盛り(入力欄の下) --- */
+#文脈欄 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 max(16px, calc((100% - 820px) / 2)) 8px;
+  margin-top: -6px;
+  background: var(--面);
+  color: var(--淡);
+}
+#文脈欄[hidden] { display: none; }
+.文脈棒 { flex: 0 0 72px; height: 4px; border-radius: 2px; background: var(--線); overflow: hidden; }
+#文脈棒中 { display: block; height: 100%; width: 0; background: var(--淡); }
+#文脈欄[data-段="多め"] { color: var(--字); }
+#文脈欄[data-段="多め"] #文脈棒中 { background: var(--差); }
+#文脈欄[data-段="超え"] { color: var(--誤); }
+#文脈欄[data-段="超え"] #文脈棒中 { background: var(--誤); }
 .添付 {
   position: relative;
   display: flex;
