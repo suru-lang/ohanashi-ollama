@@ -231,6 +231,41 @@ jobs:
           curl -s -X POST -d '{"role":"user","content":"x","attachments":[{"kind":"image","name":"a.gif","type":"image/gif","data":"AAAA"}]}' $B/api/threads/$T3/messages | grep -F '{"error":"画像は PNG か JPEG で送ってください(a.gif は image/gif)"}'
           curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{"role":"user","content":"x","attachments":[{"kind":"image","name":"a","type":"image/png","data":"!!"}]}' $B/api/threads/$T3/messages | grep -x 400
           curl -s -X POST -d '{"role":"assistant","content":"x","attachments":[{"kind":"text","name":"a","text":"b"}]}' $B/api/threads/$T3/messages | grep -F '{"error":"添付は問い(role が user)にだけ付けられます"}'
+          # 書き出す: 会話は Markdown(添付は名前だけ)、スレッドだけは JSON にもできる。題の名前のファイルとして落とさせる
+          curl -s -D 出力/書出見出し $B/api/conversations/1/export > 出力/書出.md
+          grep -i "^content-type: text/markdown; charset=utf-8" 出力/書出見出し
+          grep -i "^content-disposition: attachment; filename\*=UTF-8''" 出力/書出見出し
+          grep -Fx -e '- モデル: 偽' 出力/書出.md
+          grep -Fx '### 🙂 問い' 出力/書出.md
+          grep -Fx '📎 点.png、メモ.txt' 出力/書出.md
+          curl -s "$B/api/threads/$T2/export?format=json" | grep -F '"format":"ohanashi-export","version":1,"conversation":{"id":1,'
+          curl -s "$B/api/threads/$T2/export?format=json" | grep -F '"content":"これは何","attachments":[{"id":1,"kind":"image","name":"点.png",'
+          curl -s -o /dev/null -w '%{http_code}\n' $B/api/threads/999/export | grep -x 404
+          curl -s -o /dev/null -w '%{http_code}\n' $B/api/conversations/999/export | grep -x 404
+          curl -s -o /dev/null -w '%{http_code}\n' -X POST $B/api/conversations/1/export | grep -x 405
+          # 記憶: 道具を使えるモデルは remember・forget を使える。覚えたことは、どの会話でも指示の終わりに届く
+          curl -s $B/api/memories | grep -Fx '{"enabled":true,"memories":[]}'
+          curl -s -X PUT -d '{"model":"偽-大"}' $B/api/conversations/1 | grep -F '"model":"偽-大"'
+          T4=$(curl -s -X POST -d '{}' $B/api/conversations/1/threads | sed 's/^{"id":\([0-9]*\),.*/\1/')
+          curl -s -o /dev/null -X POST -d '{"role":"user","content":"覚えて"}' $B/api/threads/$T4/messages
+          curl -s -X POST -d "{\"thread\":$T4}" $B/api/chat | tee 出力/記憶答え | grep -F '{"tool":{"name":"remember","summary":"🗂 覚えました: 好きな色は青"}}'
+          curl -s $B/api/memories | grep -F '"memories":[{"id":1,"content":"好きな色は青","conversation":1,'
+          curl -s -o /dev/null -X POST -d '{"role":"user","content":"色は"}' $B/api/threads/$T4/messages
+          curl -s -X POST -d "{\"thread\":$T4}" $B/api/chat | grep -o '"content":"[^"]*"' | sed 's/"content":"//; s/"$//' | tr -d '\n' | grep -F '# 覚えていること(会話をまたいで覚えている、利用者のことです。[ ] の数は forget に使う番号です)\n- [1] 好きな色は青'
+          curl -s -o /dev/null -X POST -d '{"role":"user","content":"忘れて"}' $B/api/threads/$T4/messages
+          curl -s -X POST -d "{\"thread\":$T4}" $B/api/chat | grep -F '{"tool":{"name":"forget","summary":"🗂 忘れました: [1]"}}'
+          curl -s $B/api/memories | grep -Fx '{"enabled":true,"memories":[]}'
+          # 画面から足す・直す・消す・使わない
+          curl -s -X POST -d '{"content":"答えは短く"}' $B/api/memories | grep -F '"content":"答えは短く"'
+          curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{"content":" "}' $B/api/memories | grep -x 400
+          curl -s -X PUT -d '{"content":"答えはとても短く"}' $B/api/memories/2 | grep -F '"content":"答えはとても短く"'
+          curl -s -X PUT -d '{"enabled":false}' $B/api/memories | grep -F '{"enabled":false,'
+          curl -s -o /dev/null -X POST -d '{"role":"user","content":"覚えて"}' $B/api/threads/$T4/messages
+          curl -s -X POST -d "{\"thread\":$T4}" $B/api/chat > 出力/記憶なし答え
+          [ "$(grep -c -e '"remember"' -e '覚えていること' 出力/記憶なし答え)" = 0 ]
+          curl -s -X DELETE $B/api/memories/2 | grep -Fx '{"enabled":false,"memories":[]}'
+          curl -s -o /dev/null -w '%{http_code}\n' -X DELETE $B/api/memories/2 | grep -x 404
+          curl -s -X PUT -d '{"model":"偽"}' $B/api/conversations/1 | grep -F '"model":"偽"'
           curl -s -X DELETE $B/api/conversations/1 | grep -F '{"deleted":true}'
           # 会話を消すと添付も消える
           curl -s -o /dev/null -w '%{http_code}\n' $B/api/attachments/1 | grep -x 404

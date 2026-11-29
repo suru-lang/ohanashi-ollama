@@ -10,10 +10,12 @@ A web app for chatting in the browser with LLMs from [Ollama](https://ollama.com
 - Conversations are stored in an SQLite file, so you can close and pick up where you left off. Open earlier conversations from the list on the left
 - Within a conversation you can create "threads" per topic ("＋ スレッド" in the header). Only that thread's messages are sent to the model, so it stays fast as it grows long. Settings such as repositories, instructions and model belong to the conversation and apply to every thread. Decisions from an earlier thread can be carried to the next by writing them in the conversation's "📒 メモ" (memo) (also via "メモに足す", "add to memo", on an answer)
 - "会話を探す" (search conversations) on the left searches threads by title and message contents. Opening one marks where it was found
+- "⬇ 書き出す" (export) under ⚙ saves the conversation (or a thread) as a Markdown or JSON file
 - Answers appear bit by bit as they arrive. "止める" (stop) stops midway (the answer so far is kept)
 - Markdown in answers (code, lists, tables and so on) is rendered, and code can be copied with "写す" (copy)
 - Each conversation has its own instructions (system prompt) and temperature
 - Keep "📜 決まり" (rules) you want the model to follow, such as "rules for writing code", under names, and attach them to conversations under ⚙ (any number). Rules are read for every answer, so editing one affects every conversation it is attached to. You can also choose rules attached to new conversations from the start. For answers using the sandbox or GitHub, the `OHANASHI.md` (or else `AGENTS.md` or `CLAUDE.md`) of repositories in the work folder is read as rules too
+- "🗂 記憶" (memory): things the model should read in every conversation, such as your preferences and environment. Models that can use tools remember on their own as you talk (`remember`) and forget on request (`forget`). Under ⚙ you can view, add, edit, delete, or turn it off
 - The in-progress thoughts of thinking models (qwen3, deepseek-r1 and so on) and the traces of sandbox and GitHub tool use are shown folded under "途中経過" (progress) (click to open)
 - With "💻 砂場" on, the model writes and runs code in a Docker container and checks the results before answering (needs Docker and a model that can use tools). Per conversation, the container can also be allowed to reach the internet for pip and apt
 - "作り直す" (regenerate) the last answer, or "もう一度" (retry) after a failure
@@ -175,6 +177,26 @@ The amount a model can read at once (its context; Ollama's `num_ctx`) is limited
 - "📏 文脈の長さ(num_ctx)" in ⚙ chooses the length per conversation (up to the model's limit). With "Ollama の既定" ("Ollama's default"), `num_ctx` isn't sent. A longer context lets the model read earlier messages, but uses more memory and takes longer before the answer starts
 - If you changed the default length on the Ollama side (`OLLAMA_CONTEXT_LENGTH` and so on), pass the same length with `--ollama-context` or `OLLAMA_CONTEXT_LENGTH` so the meter matches
 
+### Exporting conversations
+
+Pressing "Markdown" or "JSON" at "⬇ 書き出す" (export) under ⚙ downloads the open conversation as a file named after the conversation's title.
+
+- **Markdown**: after the title, model, mode, names of the attached rules, instructions and memo, the questions and answers are listed thread by thread. Attachments are written by name only. Use it to read, hand to someone, or paste elsewhere
+- **JSON**: holds the conversation's settings (model, instructions, temperature, repositories, memo and so on), the contents of the attached rules, and the messages of every thread (attachments as a list only). Use it to keep, or to read with other programs
+- Checking "開いているスレッドだけ" ("only the open thread") exports just that thread
+- The progress of answers (tool traces) is left out by default. Checking "途中経過(道具の跡)も入れる" ("include progress (tool traces)") includes it
+
+From `curl` and so on, export with `GET /api/conversations/NUMBER/export` (`?format=json` for JSON, `?progress=1` to include progress).
+
+### Remembering across conversations
+
+"🗂 記憶" (memory) under ⚙ lists the things the model reads in every conversation. On each answer, they are added to the end of the instructions as "# 覚えていること" ("things I remember") (newest first, up to 4000 characters).
+
+- When the conversation's model can use tools (🔧 in the model notebook), it gets the tools `remember` and `forget`. Ask like "keep your answers short, remember that", and the model saves it as one short sentence. If it's wrong, ask "forget that". The answer shows "🗂 覚えました: …" ("remembered: …")
+- Under ⚙ you can add, edit and delete by hand. Unchecking "記憶を使う" ("use memory") neither adds them to the instructions nor gives the tools
+- Each memory is up to 500 characters, and up to 200 are kept. Don't store secrets such as passwords (the model is asked not to either)
+- 📒 メモ (memo) belongs to one conversation, and 📜 決まり (rules) are written by you. Memory is shared by every conversation, and the model can write it too
+
 ### Searching the web
 
 Web search uses a self-hosted [SearXNG](https://docs.searxng.org/) or [Ollama's web search API](https://docs.ollama.com/capabilities/web-search). If both are available, SearXNG is used. With neither, the "🌐 ウェブ" button can't be pressed.
@@ -334,6 +356,8 @@ The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") i
 | [本体.suru](本体.suru) | The server: answers per route, WebSocket, streaming Ollama's answers to the browser |
 | [会話帳.suru](会話帳.suru) | Stores conversations, threads and messages in SQLite |
 | [利用者帳.suru](利用者帳.suru) | Stores accounts (names and password hashes) and login tokens in SQLite; password PBKDF2 and cookies |
+| [書出.suru](書出.suru) | Exports conversations and threads as Markdown and JSON |
+| [記憶.suru](記憶.suru) | Stores memory across conversations, and turns it into text for the instructions and the tools `remember` and `forget` |
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library, and estimates the amount (tokens) sent |
 | [ウェブ検索.suru](ウェブ検索.suru) | Searches with SearXNG or Ollama's web search API and makes instructions and sources for the model |
 | [ウェブ道具.suru](ウェブ道具.suru) | The tools with which the model searches the web on its own (`web_search` and `web_fetch`): reading pages, taking the text out of HTML, refusing local addresses |
@@ -374,6 +398,8 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `POST /api/conversations` | Create a conversation together with its first thread `{"model":…,"mode":"会話" or "コーディング","rules":[rule numbers, …]}` (without `rules`, the default rules and the mode's occasion rules are attached; without `model`, the model notebook's recommendation) |
 | `GET・PUT・DELETE /api/conversations/NUMBER` | Read the conversation (settings and `"threads":[{"id":…,"title":…,"updated":…}]`); change the title, model, instructions, temperature, sandbox network (`"network":bool`), GitHub repositories (`"repos":[{"repo":…,"write":bool}]`), memo (`"memo":…`, up to 8,000 characters), mode (`"mode":…`; changing it reattaches the occasion rules) attached rules (`"rules":[rule numbers, …]`, combined in this order) and context length (`"context":tokens`, 0 for Ollama's default); delete it (threads and messages too) |
 | `GET・POST /api/rules` | The list of rules `[{"id":…,"name":…,"default":bool,"length":characters,"updated":…,"uses":number of conversations attached,"scene":occasion}, …]`; create a rule `{"name":…,"content":…,"scene":"" or "いつも" or "会話" or "コーディング"}` (the older `"default":bool` also works) (names up to 100 characters, contents up to 8,000) |
+| `GET・POST・PUT /api/memories` | Read memory across conversations `{"enabled":bool,"memories":[{"id":…,"content":…,"conversation":the conversation it was learned in (0 if added by hand),"updated":…}, …]}`, add `{"content":…}` (up to 500 characters), or turn it on or off `{"enabled":bool}` (all return the list) |
+| `PUT・DELETE /api/memories/NUMBER` | Rewrite a memory `{"content":…}` or delete it (both return the list) |
 | `GET・PUT・DELETE /api/rules/NUMBER` | Read the rule `{"id":…,"name":…,"content":…,"default":bool,"scene":…}`; change it (only the items in the body); delete it (it is detached from conversations) |
 | `GET /api/conversations/NUMBER/files` | The list of files in the sandbox's work folder (`作業/CONVERSATION_NUMBER`) `{"files":[{"path":…,"size":…,"modified":…,"dir":bool}, …],"truncated":bool}` (excluding `.git`; cloned repositories only by folder name; up to 500) |
 | `GET /api/conversations/NUMBER/files/PATH` | A file in the work folder (`Content-Disposition: attachment`; PDFs and images `inline` with `?view=1`) |
@@ -383,6 +409,7 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `GET /api/attachments/NUMBER` | An attachment: the file itself for images, the extracted text (`text/plain`) for documents |
 | `DELETE /api/threads/NUMBER/last-answer` | Delete the last answer (when regenerating) |
 | `GET /api/threads/NUMBER/context` | The estimate of what will be sent next and the context length `{"limit":length used,"set":the conversation's num_ctx (0 means not sent),"default":Ollama's default,"max":the model's limit (0 if unknown),"estimate":estimated tokens,"prompt":tokens sent in the previous answer}` |
+| `GET /api/conversations/NUMBER/export`, `GET /api/threads/NUMBER/export` | Export the conversation (or just the thread). Markdown (`text/markdown`) by default, JSON with `?format=json`: `{"format":"ohanashi-export","version":1,"conversation":{the conversation's contents, with "threads" as a list of thread contents},"rules":[{"id":…,"name":…,"content":…}, …]}`. `?progress=1` includes the progress of answers. Sent with `Content-Disposition: attachment`, the file named after the conversation's title |
 | `POST /api/conversations/NUMBER/messages`, `DELETE /api/conversations/NUMBER/last-answer` | Routes of the earlier version. Add a message to the conversation's most recently created thread / delete the last answer, and return the thread's contents |
 | `GET /ws` (WebSocket) | Each time `{"thread":NUMBER}` arrives, sends that thread's messages to Ollama with the conversation's settings and streams the answer (with only `{"conversation":NUMBER}`, that conversation's newest thread). With `"summary":true`, streams a summary of the thread (not stored). With `"web":true` too, searches the web first. `"code":true` gives the sandbox tools, `"github":true` the GitHub tools. When web search is available and the model can use tools, it always gives the web tools |
 | `POST /api/chat` | The same, for when WebSocket can't be used (one JSON per line) |
@@ -621,11 +648,28 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 6. **Things only the administrator can use.** There is one GitHub token per server, and giving it to others would let anyone write with it. So the GitHub tools, restarting, and editing and re-researching the model notebook are for the administrator only. Other people's `/api/info` has `"github":false` and `"restart":false`.
 7. **The page's files can be read without logging in.** To serve `入口.html`, everything other than `/api/` and `/ws` can be read without logging in (the page's files contain no conversations). The page moves to `入口.html` when it gets a 401.
 
+### Export
+
+1. **Made on the server.** Exports are made by `GET …/export`, and the page only opens that route. You can export with `curl` and so on without opening the page.
+2. **Progress is split the same way as the page.** Everything up to the last line starting with the tool mark (the invisible character U+2063 and "道具:") in an answer is progress (the same as `途中を分ける` in `画面/書式.js`). Answers from earlier versions without the mark are written whole as the answer.
+3. **Markdown is for reading, JSON is for keeping.** Markdown has only the names of the rules and of the attachments. JSON has the contents of the rules and all the conversation's settings. Neither includes the contents of attachments (images, extracted text), as they are large (read them from `/api/attachments/NUMBER`).
+4. **The JSON format has a name and version.** So it can be imported later, it carries `"format":"ohanashi-export"` and `"version":1`. The conversation has the same shape as `GET /api/conversations/NUMBER`, except that `"threads"` is a list of thread contents (with messages).
+5. **Threads in creation order.** The list is ordered by most recent activity, but exports list threads in creation order so they read naturally.
+6. **The file name comes from the title.** Characters that can't be used in file names (`/ \ : * ? " < > |`, newlines and tabs) become "_", and it is cut to 80 characters. Without a title it is "会話". For a single thread it is "conversation title - thread title".
+
+### Memory
+
+1. **Stored in the same database as the conversations.** A `記憶` table (number, content, the conversation it was learned in, time) and a `値` table holding whether memory is on were added. Numbers use `AUTOINCREMENT` and are not reused after deletion (so that a model calling `forget` with an old number doesn't delete another memory). When the database is per person, memory is per person too.
+2. **Added to the end of the instructions.** After the rules, the conversation's instructions and the memo, a "# 覚えていること" heading and "- [number] text" items are added. The number is for `forget`. To keep it from growing too long, it takes the newest up to 4000 characters (older ones are left out of the instructions but not deleted). It is counted in the context length estimate too.
+3. **The tools go only to models that can use tools.** Only when memory is on and the model can use tools does it get `remember`, `forget` and guidance on using them. Models that can't use tools still read the memories.
+4. **The same text is kept once.** Remembering the same text again returns the earlier number. Up to 200 are kept; when full it refuses and asks for unneeded ones to be deleted.
+5. **Remembered without confirming.** What was remembered is shown in the answer as "🗂 覚えました: …" and can be edited under ⚙, so there is no confirmation before remembering.
+
 ## Future candidates
 
 - Put the page's files into the executable so it can start from any folder
 - Web search: choose SearXNG's language and categories, check where a name points before `web_fetch` reads it
-- Export conversations to Markdown or JSON
+- Import conversations from exported JSON
 - Attachments: choose PDF pages that have text to turn into images too (pages with many figures)
 - Install models from the page (`/api/pull`), clean up unused models
 - Sandbox: confirm commands before running them, run the container as the local user

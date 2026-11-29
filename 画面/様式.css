@@ -374,3 +374,10 @@ body.入口面 { display: block; overflow: auto; }
 .人行 .人名 { flex: 1; min-width: 8em; }
 #利用者欄 { font-size: 0.8rem; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
 #利用者欄 a { color: inherit; }
+
+/* 記憶(会話をまたいで覚えていること) */
+#記憶一覧 { list-style: none; margin: 4px 0; padding: 0; max-height: 40vh; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+#記憶一覧 li { display: flex; gap: 6px; align-items: center; }
+#記憶一覧 input { flex: 1; min-width: 0; }
+#設定欄 .記憶追加 { gap: 6px; align-items: center; flex-wrap: nowrap; }
+#設定欄 .記憶追加 input { flex: 1; min-width: 0; }

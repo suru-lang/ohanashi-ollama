@@ -70,6 +70,8 @@ db を 表作成する とは 以下の入出力手順です
     + 「CREATE TABLE IF NOT EXISTS 決まり (番号 INTEGER PRIMARY KEY, 名前 TEXT NOT NULL, 内容 TEXT NOT NULL, 既定 INTEGER NOT NULL DEFAULT 0, 場面 TEXT NOT NULL DEFAULT '', 作成 REAL NOT NULL, 更新 REAL NOT NULL);」
     + 「CREATE TABLE IF NOT EXISTS 添付 (番号 INTEGER PRIMARY KEY, 発言 INTEGER NOT NULL REFERENCES 発言(番号) ON DELETE CASCADE, 種類 TEXT NOT NULL, 名前 TEXT NOT NULL, MIME TEXT NOT NULL DEFAULT '', 中身 TEXT, 文 TEXT NOT NULL DEFAULT '', 頁 INTEGER NOT NULL DEFAULT 0, 作成 REAL NOT NULL);」
     + 「CREATE INDEX IF NOT EXISTS 添付_発言 ON 添付 (発言, 番号);」
+    + 「CREATE TABLE IF NOT EXISTS 記憶 (番号 INTEGER PRIMARY KEY AUTOINCREMENT, 内容 TEXT NOT NULL, 会話 INTEGER NOT NULL DEFAULT 0, 作成 REAL NOT NULL, 更新 REAL NOT NULL);」
+    + 「CREATE TABLE IF NOT EXISTS 値 (名 TEXT PRIMARY KEY, 値 TEXT NOT NULL);」
     + 「CREATE TABLE IF NOT EXISTS 会話の決まり (会話 INTEGER NOT NULL REFERENCES 会話(番号) ON DELETE CASCADE, 決まり INTEGER NOT NULL REFERENCES 決まり(番号) ON DELETE CASCADE, 順 INTEGER NOT NULL, PRIMARY KEY (会話, 決まり));」
 ただし 移しの文 とは 「CREATE INDEX IF NOT EXISTS 発言_スレッド ON 発言 (スレッド, 番号);」
     + 「BEGIN;」
@@ -278,6 +280,13 @@ SQL値 の リスト を スレッド項目にする は JSON を 返す
   （（「id」 と （（行 から 1 を 番目取得して 値数にする） の JSON数） の JSON項目） と
       （「title」 と （（行 から 2 を 番目取得して 値文字列にする） の JSON文字列） の JSON項目） と
       （「updated」 と （（行 から 3 を 番目取得して 値数にする） の JSON数） の JSON項目）） の JSON物
+
+# 会話のスレッドの番号(作った順)。書き出すときに使う
+SQLite接続 から 数 を スレッド番号群取得する は 数 の リスト を 返す 入出力動作
+db から 番号 を スレッド番号群取得する とは 以下の入出力手順です
+  行群 とは db に 「SELECT 番号 FROM スレッド WHERE 会話 = ? ORDER BY 番号」 を （（番号 の SQL数） を 空 に 挿入する） で SQLite差込問合した 結果
+  行群 を （行 を 受け取って 行 の 先頭 を 値数にする を 返すこと） で 写像して 結果にする
+  以上です
 
 # スレッドの前の答えで送った量(なければ 0 と 0)
 SQLite接続 から 数 を 送量取得する は 送量 を 返す 入出力動作
