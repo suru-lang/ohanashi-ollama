@@ -197,6 +197,20 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 - 1つの記憶は 500 字まで、200 個までです。パスワードなどの秘密はしまわないでください(モデルにもそう頼んでいます)
 - 📒 メモは会話ごとのもの、📜 決まりは自分で書くものです。記憶は、すべての会話で共通の、モデルも書けるものです
 
+### 資料から探す
+
+⚙ の「📚 資料」には、名前を付けたファイル(PDF・文字・Markdown・コード)の集まりを置けます。集まりを会話に付けると、モデルがその中から探して答えます。
+
+1. 先に Ollama に埋め込みのモデルを入れます: `ollama pull nomic-embed-text`(日本語の文書なら `ollama pull bge-m3` がおすすめです)
+2. ⚙ →「📚 資料」で、名前と埋め込みのモデルを書いて「作る」を押します。会話を開いているときに作った集まりは、その会話に付きます
+3. 「ファイルを足す」を押して、ファイルを選びます。文は画面で取り出し(PDF は添付と同じくページごとに)、サーバーが 800 字ずつ 150 字を重ねて切り分け、埋め込んでしまいます。同じ名前のファイルを足すと入れ替えます
+4. 使う集まりの「この会話で使う」に印を付けます
+
+- 会話のモデルが道具を使える(🔧)ときは、道具 `search_documents` を渡し、モデルが自分で、要るだけ探します。答えには「📚 資料で『…』を探しました(N か所)」と出ます
+- 道具を使えないモデルには、先に問いに近い 5 つの切れ端を探して、問いの前に足します
+- どちらでも、使った切れ端は答えの終わりの「出典」に「📚 ファイルの名前 p.ページ」と並びます
+- 文字のないページ(スキャンした PDF)は飛ばします。1つのファイルは、およそ 65 万字までです
+
 ### ウェブで調べる
 
 ウェブ検索には、自分で動かす [SearXNG](https://docs.searxng.org/) か、[Ollama の web 検索 API](https://docs.ollama.com/capabilities/web-search) を使います。両方あれば SearXNG を使います。どちらもないと「🌐 ウェブ」のボタンは押せません。
@@ -347,7 +361,7 @@ OLLAMA_API_KEY=試し鍵 kumu 実行 -- --ollama http://localhost:11435 --web-se
 kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435   # SearXNG で試す
 ```
 
-偽の Ollama は、最後の発言に「おうむ返し: 」を付けて1文字ずつ返します。モデル「偽-考える」は先に考えを流し、「書式」を含む問いには Markdown の見本を返します。`/api/web_search` は、キーが `試し鍵` なら問いを題に入れた2つの結果を返し、`/search?q=…&format=json` は SearXNG のふりをして6つの結果を返します。検索の結果を受け取ったモデルは答えの終わりに「 [検索あり]」を付けます。ウェブの道具を渡されて「調べて」を受けると「天気」の `web_search` を呼び、「ページも読んで」なら続けて自分の宛先の `web_fetch`(断られる)を呼びます。GitHub の道具を渡されて「GitHub」を含む問いを受けると `o/r` の `README.md` を読み、「issue を作って」なら `o/r` に issue を作り、「issue を閉じて」なら `o/r` の #1 を閉じ、「clone して」「push して」「main に push して」「PR を作って」でそれぞれの道具を呼び、砂場の道具を渡されて「決まりを置いて」を受けると、`run` でリポジトリ `/work/q` と `OHANASHI.md` を作ります。指示(system)が届いていれば、答えの終わりに「 [指示: …]」と付け、文脈の長さ(`num_ctx`)が届いていれば「 [文脈: …]」と付けます。「発言の数」を含む問いには届いた問いの数(「 [問い 2]」)を付け、スレッドのまとめの問いには「まとめ: 発言 N 個」を返します。終わりの `prompt_eval_count` は、届いた発言の JSON の文字の数です。偽の Ollama は GitHub の API のふりもします(`--github-api http://localhost:11435`、鍵は `試し鍵`)。GitHub Actions では、これを相手に curl と Node の WebSocket で確かめています([.github/workflows/試験.yml](.github/workflows/試験.yml))。 手で試すときは、`sh 道具/試しログイン.sh 8080 起動の記録` で試しのアカウント「試し」(合言葉 `試しの合言葉です`)を作ってログインし、`curl -b 出力/クッキー8080 …` で道を呼べます。
+偽の Ollama は、最後の発言に「おうむ返し: 」を付けて1文字ずつ返します。モデル「偽-考える」は先に考えを流し、「書式」を含む問いには Markdown の見本を返します。`/api/web_search` は、キーが `試し鍵` なら問いを題に入れた2つの結果を返し、`/search?q=…&format=json` は SearXNG のふりをして6つの結果を返します。検索の結果を受け取ったモデルは答えの終わりに「 [検索あり]」を、資料の切れ端を受け取ったモデルは「 [資料あり]」を付けます。`/api/embed` はモデル「偽-埋め」にだけ答え、文ごとに [「猫」の数, 「犬」の数, 1] を返します。`search_documents` を渡されて「資料で」を受けると「猫」を探します。ウェブの道具を渡されて「調べて」を受けると「天気」の `web_search` を呼び、「ページも読んで」なら続けて自分の宛先の `web_fetch`(断られる)を呼びます。GitHub の道具を渡されて「GitHub」を含む問いを受けると `o/r` の `README.md` を読み、「issue を作って」なら `o/r` に issue を作り、「issue を閉じて」なら `o/r` の #1 を閉じ、「clone して」「push して」「main に push して」「PR を作って」でそれぞれの道具を呼び、砂場の道具を渡されて「決まりを置いて」を受けると、`run` でリポジトリ `/work/q` と `OHANASHI.md` を作ります。指示(system)が届いていれば、答えの終わりに「 [指示: …]」と付け、文脈の長さ(`num_ctx`)が届いていれば「 [文脈: …]」と付けます。「発言の数」を含む問いには届いた問いの数(「 [問い 2]」)を付け、スレッドのまとめの問いには「まとめ: 発言 N 個」を返します。終わりの `prompt_eval_count` は、届いた発言の JSON の文字の数です。偽の Ollama は GitHub の API のふりもします(`--github-api http://localhost:11435`、鍵は `試し鍵`)。GitHub Actions では、これを相手に curl と Node の WebSocket で確かめています([.github/workflows/試験.yml](.github/workflows/試験.yml))。 手で試すときは、`sh 道具/試しログイン.sh 8080 起動の記録` で試しのアカウント「試し」(合言葉 `試しの合言葉です`)を作ってログインし、`curl -b 出力/クッキー8080 …` で道を呼べます。
 
 ## 作り
 
@@ -358,6 +372,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [利用者帳.suru](利用者帳.suru) | アカウント(名前と合言葉の写し)とログインの印を SQLite にしまう。合言葉の PBKDF2・Cookie |
 | [書出.suru](書出.suru) | 会話とスレッドを Markdown・JSON に書き出す |
 | [記憶.suru](記憶.suru) | 会話をまたぐ記憶をしまい、指示に足す文と、道具 `remember`・`forget` にする |
+| [資料.suru](資料.suru) | 資料の集まり: 文の切り分け、埋め込みをしまう、コサイン類似度で探す、道具 `search_documents` |
 | [詰替.suru](詰替.suru) | 会話帳の会話と発言を、Ollama のライブラリの発言と依頼にする。送る量(トークン)を見積もる |
 | [ウェブ検索.suru](ウェブ検索.suru) | SearXNG か Ollama の web 検索 API で調べて、モデルに渡す指示と出典にする |
 | [ウェブ道具.suru](ウェブ道具.suru) | モデルが自分でウェブを調べる道具(`web_search`・`web_fetch`): ページを読む・HTML から文字を取り出す・ローカルの宛先を断る |
@@ -369,7 +384,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [GitHub作業.suru](GitHub作業.suru) | 砂場の作業フォルダに clone し、変えたものを commit して push する道具(git は手元で動かす) |
 | [設定.suru](設定.suru) | 起動の引数と `OLLAMA_HOST`・`OLLAMA_API_KEY`・`SEARXNG_URL`・`GITHUB_TOKEN` |
 | [起動.sh](起動.sh) | 作って動かし、画面から頼まれたときや新しいコミットがあるときに更新して動かし直す |
-| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
+| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | PDF の文を取り出す [pdf.js](https://github.com/mozilla/pdf.js)(pdfjs-dist 4.10.38 の `legacy/build/pdf.min.mjs`・`pdf.worker.min.mjs` と `cmaps/`。Apache-2.0、[LICENSE](画面/外/pdfjs/LICENSE)) |
 
 依存は [suru-lang/http](https://github.com/suru-lang/http)(HTTP・WebSocket・HTTP と HTTPS のクライアント)と [suru-lang/sqlite](https://github.com/suru-lang/sqlite) と [suru-lang/github](https://github.com/suru-lang/github)(GitHub の API)と [suru-lang/ollama](https://github.com/suru-lang/ollama)(Ollama の API)です。
@@ -400,6 +415,11 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `GET・POST /api/rules` | 決まりの一覧 `[{"id":…,"name":…,"default":真偽,"length":文字数,"updated":…,"uses":付けている会話の数,"scene":場面}, …]`・決まりを作る `{"name":…,"content":…,"scene":""か"いつも"か"会話"か"コーディング"}`(前の `"default":真偽` も使える)(名前は 100 文字、中身は 8000 文字まで) |
 | `GET・POST・PUT /api/memories` | 会話をまたぐ記憶 `{"enabled":真偽,"memories":[{"id":…,"content":…,"conversation":覚えた会話(手で足したものは 0),"updated":…}, …]}` を読む・足す `{"content":…}`(500 字まで)・使うかを変える `{"enabled":真偽}`(どれも一覧を返す) |
 | `PUT・DELETE /api/memories/番号` | 記憶を書きかえる `{"content":…}`・消す(どちらも一覧を返す) |
+| `GET・POST /api/collections` | 資料の集まりの一覧 `[{"id":…,"name":…,"model":…,"documents":…,"chunks":…}, …]`・作る `{"name":…,"model":埋め込みのモデル}`(省くと `nomic-embed-text`。一覧を返す) |
+| `DELETE /api/collections/番号` | 集まりを、文書と切れ端ごと消す(一覧を返す) |
+| `GET・POST /api/collections/番号/documents` | 集まりの文書 `{"collection":…,"documents":[{"id":…,"name":…,"chars":…,"chunks":…,"pages":…}, …]}`・足す `{"name":…,"text":…}`、PDF なら `{"name":…,"pages":[ページごとの文, …]}`(切り分けて埋め込む。同じ名前の文書は入れ替える。埋め込めなければ 502) |
+| `DELETE /api/collections/番号/documents/番号` | 文書を消す(文書の一覧を返す) |
+| `GET・PUT /api/conversations/番号/collections` | 会話に付けた集まり(集まりの一覧の形)・付け直す `{"collections":[番号, …]}` |
 | `GET・PUT・DELETE /api/rules/番号` | 決まりの中身 `{"id":…,"name":…,"content":…,"default":真偽,"scene":…}` を読む・変える(本文にある項目だけ)・消す(付けている会話から外れる) |
 | `GET /api/conversations/番号/files` | 砂場の作業フォルダ(`作業/会話の番号`)のファイルの一覧 `{"files":[{"path":…,"size":…,"modified":…,"dir":真偽}, …],"truncated":真偽}`(`.git` は除き、clone したリポジトリはフォルダの名前だけ。500 まで) |
 | `GET /api/conversations/番号/files/道` | 作業フォルダのファイル(`Content-Disposition: attachment`。PDF と画像は `?view=1` で `inline`) |
@@ -414,7 +434,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `GET /ws`(WebSocket) | `{"thread":番号}` が届くたびに、そのスレッドの発言を会話の設定で Ollama へ送り、答えを流す(`{"conversation":番号}` だけなら、その会話の一番新しいスレッド)。`"summary":true` なら、スレッドのまとめを流す(しまわない)。`"web":true` も付いていれば、先にウェブで調べる。`"code":true` なら砂場の道具を、`"github":true` なら GitHub の道具を渡す。ウェブ検索が使えて、モデルが道具を使えれば、いつもウェブの道具を渡す |
 | `POST /api/chat` | WebSocket を使えないときの同じもの(1行1つの JSON) |
 
-流す答えは1つずつの JSON です: `{"content":…}`(答えの続き)、`{"thinking":…}`(考え)、`{"stats":{"tokens":…,"seconds":…,"prompt":送った文のトークンの数}}`、`{"error":…}`。Ollama へ送る前に `{"context":{"limit":使う文脈の長さ}}` を送ります。ウェブで調べたときは、はじめに `{"sources":[{"title":…,"url":…}, …]}`(調べられなかったときは `{"notice":…}`)を送ります。砂場で道具を使ったときは、使う前に `{"running":…}`、使った後に `{"tool":{"name":"run","command":…,"output":…,"code":…}}` か `{"tool":{"name":"write_file","path":…,"content":…,"output":…}}`(`make_document` は `{"tool":{"name":"make_document","path":…,"format":…,"output":…}}`)を送ります。答えの中で作業フォルダにファイルができた・変わったときは、終わりに `{"files":[{"path":…,"size":…}, …]}` を送ります。GitHub の道具では `{"running":"🐙 …を読んでいます"}` と `{"tool":{"name":"github_file","summary":…}}` を送ります(中身は送りません)。ウェブの道具では `{"running":"🔍 『…』を検索しています"}` と `{"tool":{"name":"web_search","summary":…,"sources":[{"title":…,"url":…}, …]}}` を送ります(`web_fetch` も同じ)。WebSocket では最後に `{"done":true}` を送ります。
+流す答えは1つずつの JSON です: `{"content":…}`(答えの続き)、`{"thinking":…}`(考え)、`{"stats":{"tokens":…,"seconds":…,"prompt":送った文のトークンの数}}`、`{"error":…}`。Ollama へ送る前に `{"context":{"limit":使う文脈の長さ}}` を送ります。ウェブで調べたときは、はじめに `{"sources":[{"title":…,"url":…}, …]}`(調べられなかったときは `{"notice":…}`)を送ります。砂場で道具を使ったときは、使う前に `{"running":…}`、使った後に `{"tool":{"name":"run","command":…,"output":…,"code":…}}` か `{"tool":{"name":"write_file","path":…,"content":…,"output":…}}`(`make_document` は `{"tool":{"name":"make_document","path":…,"format":…,"output":…}}`)を送ります。答えの中で作業フォルダにファイルができた・変わったときは、終わりに `{"files":[{"path":…,"size":…}, …]}` を送ります。GitHub の道具では `{"running":"🐙 …を読んでいます"}` と `{"tool":{"name":"github_file","summary":…}}` を送ります(中身は送りません)。ウェブの道具では `{"running":"🔍 『…』を検索しています"}` と `{"tool":{"name":"web_search","summary":…,"sources":[{"title":…,"url":…}, …]}}` を送ります(`web_fetch` も同じ)。資料の集まりを付けた会話では、道具を使えるモデルに `search_documents` を渡し(`{"running":"📚 資料で『…』を探しています"}` と `{"tool":{"name":"search_documents","summary":…,"sources":[{"title":"📚 報告.pdf p.3","url":"資料:文書:ページ"}, …]}}`)、ほかのモデルには先に探した切れ端を `{"sources":[…]}` で送ります。WebSocket では最後に `{"done":true}` を送ります。
 
 ## 決めたこと
 
@@ -665,6 +685,15 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 4. **同じ文は1つにする。** 同じ文を覚えようとしたら、前の番号を返します。数は 200 個までで、いっぱいなら断って、要らないものを消すよう返します。
 5. **確かめずに覚える。** 覚えたことは「🗂 覚えました: …」と答えに出し、⚙ で直せるので、覚える前には確かめません。
 
+### 資料
+
+1. **ベクトルは数を 1 バイトずつにする。** 埋め込みを長さ 1 にして、1 つの数を 1 バイト(-127〜127 に 128 を足す)にし、SQLite の BLOB にしまいます。する では小数をそのままバイトにできないのと、ファイルを小さくするためです(`nomic-embed-text` なら 768 バイト)。丸めても、上に来る切れ端はほとんど変わりません。
+2. **する の素直な繰り返しで探す。** 付けた集まりのすべての切れ端と問いを、内積(長さが 1 なのでコサイン類似度)で比べます。数千の切れ端なら 1 秒もかからないので、ベクトルの索引はまだ作りません。
+3. **モデルは集まりごとに決める。** 違うモデルのベクトルは比べられないので、集まりは作ったときの埋め込みのモデルを覚えておき、問いも集まりごとにそのモデルで埋め込みます。
+4. **切れ端はページをまたがない。** PDF はページごとに切るので、切れ端をページで示せます。
+5. **道具を使えるモデルには道具、使えないモデルには問いの前に足す。** ウェブ検索と同じ分け方です。道具を使えるモデルは何を探すかを自分で決め、使えないモデルには近い 5 つの切れ端を渡します。
+6. **人ごと。** 集まりは会話と同じデータベースにしまうので、人ごとに別です。
+
 ## 今後の候補
 
 - 画面のファイルを実行ファイルに入れて、どのフォルダからでも起動できるようにする
@@ -678,6 +707,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 - 問いを書き直して、そこから先を作り直す
 - モデル帳: 調べるときに Ollama の `keep_alive` を短くする、モデルごとの得意な言語を記録する、画面で調べ役を選ぶ
 - 決まり: 問いの中で `@名前` と書くと、その問いのときだけ決まりを読む。決まりを Markdown のファイルに書き出す・読み込む
+- 資料: 言葉の検索(SQLite FTS5)と混ぜる、スキャンしたページを OCR で読む、大きな集まりのためのベクトルの索引
 - ログイン: Tailscale Serve の身元(`Tailscale-User-Login`)で合言葉を省く、管理する人を増やす、人ごとの GitHub の鍵
 
 ## ライセンス
