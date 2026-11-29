@@ -21,6 +21,8 @@
 #                       同じように「clone して」で github_clone、「push して」で ohanashi/test へ、「main に push して」で main へ github_push、
 #                       「PR を作って」で ohanashi/test から github_pr、「PR を作ったと言って」「push したと言って」で道具を使わずにできたと答える(道具を使うよう頼み直されたら、「言い張って」なら、またできたと答える)、「clone し直して」で fresh の github_clone、「つながらない PR」で履歴のつながらない枝の github_pr(偽の GitHub が 422 で断る)、「道具を文で書いて」で道具を呼ばずに呼び出しを文で書く(「ずっと文で書いて」なら、頼み直されても文で書く)、「枝があると言って」で push も道具もなしに、ないはずの枝 ohanashi/nothere が GitHub にあると答える、「押し直しを試して」で main への github_push(断られる)のあとに push したと答え、確かめてやり直すよう頼まれたら ohanashi/retry へ github_push、「跡を見て」で前の答えに道具の跡が残っていれば「跡あり」と答える、「git push して」で run の git push(/work/r から ohanashi/test2 へ)、「決まりを置いて」で run でリポジトリ /work/q と決まりのファイル OHANASHI.md を作る、
 #                       「空を clone して」「空に push して」で空のリポジトリ o/empty の clone と main への push
+#                       道具に web_search があれば、「調べて」で「天気」の web_search を、「ページも読んで」なら検索の結果のあとに
+#                       web_fetch(http://127.0.0.1:11435/api/version。断られる)を呼ぶ道具の呼び出しを返す
 #                       道具に make_document があれば、「Word にして」で 出力/報告.docx、「PDF にして」で題「四半期の報告」の PDF、「外に作って」で ../外.docx(断られる)を作る道具の呼び出しを返す。
 #                       「ファイルを書いて」で write_file の 出力/a (1).txt、「作ったふりをして」で道具を使わずに「報告.docx を作成しました」と答える
 #                       (ファイルができていないと頼み直されたら、「言い張って」なら、また作ったと答え、make_document があれば作る)
@@ -60,7 +62,8 @@ j を 答え文にする とは もし 最後 が 「次のスレッドに引き
 ただし 最後 とは もし 群 が 空 ならば 「」 そうでなければ 群 の 最後 を 「content」 で 項目文字にする
 ただし 指示 とは もし 群 が 空 ならば 「」 そうでなければ もし （群 の 先頭 を 「role」 で 項目文字にする） = 「system」 かつ
     （群 の 先頭 を 「content」 で 項目文字にする） が 「ウェブで検索した結果です」 を 含有でない かつ （群 の 先頭 を 「content」 で 項目文字にする） が 「Docker のコンテナ」 を 含有でない かつ
-    （群 の 先頭 を 「content」 で 項目文字にする） が 「GitHub のリポジトリを読めます」 を 含有でない ならば 群 の 先頭 を 「content」 で 項目文字にする そうでなければ 「」
+    （群 の 先頭 を 「content」 で 項目文字にする） が 「GitHub のリポジトリを読めます」 を 含有でない かつ
+    （群 の 先頭 を 「content」 で 項目文字にする） が 「ウェブを調べる道具」 を 含有でない ならば 群 の 先頭 を 「content」 で 項目文字にする そうでなければ 「」
 ただし 温度 とは （j から 「options」 を JSON取得する） から 「temperature」 を JSON取得する
 ただし 検索 とは （（群 の それぞれ を 「content」 で 項目文字にする） を 「」 で 結合する） が 「ウェブで検索した結果です」 を 含有である
 ただし 付記 とは （もし 指示 = 「」 ならば 「」 そうでなければ 「 [指示: 」 + 指示 + 「]」） +
@@ -126,7 +129,9 @@ j が GitHub番である とは 役 = 「user」 かつ 内容 が 「GitHub」 
 JSON を 書番にする は 文字列 を 返す
 j を 書番にする とは
   もし 役 = 「tool」 かつ 内容 が 「The push did not happen」 を 含有である かつ 発言文 が 「押し直しを試して」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"push しました"},"done":false}」
+  そうでなければ もし 役 = 「tool」 かつ 内容 が 「をウェブで検索した結果です」 を 含有である かつ 発言文 が 「ページも読んで」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"web_fetch","arguments":{"url":"http://127.0.0.1:11435/api/version"}}}]},"done":false}」
   そうでなければ もし 役 ≠ 「user」 ならば 「」
+  そうでなければ もし 道具文 が 「"name":"web_search"」 を 含有である かつ 内容 が 「調べて」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"web_search","arguments":{"query":"天気"}}}]},"done":false}」
   そうでなければ もし 内容 が 「no file was created or changed」 を 含有である ならば もし 発言文 が 「言い張って」 を 含有である ならば 作ふり行 そうでなければ もし 道具文 が 「"name":"make_document"」 を 含有である ならば 文書呼出行 そうでなければ 「{"model":"偽","message":{"role":"assistant","content":"すみません、まだ作っていません"},"done":false}」
   そうでなければ もし 道具文 が 「"name":"make_document"」 を 含有である かつ 内容 が 「Word にして」 を 含有である ならば 文書呼出行
   そうでなければ もし 道具文 が 「"name":"make_document"」 を 含有である かつ 内容 が 「PDF にして」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"make_document","arguments":{"format":"pdf","title":"四半期の報告","markdown":"# 売上\n\n日本語の本文です。\n\n| 月 | 売上 |\n|---|---|\n| 4月 | 100 |\n"}}}]},"done":false}」

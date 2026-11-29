@@ -87,6 +87,24 @@ jobs:
           [ "$(head -1 出力/SearXNG答え | grep -o '"url"' | wc -l | tr -d ' ')" = 5 ]
           [ "$(grep -o '"content":"[^"]*"' 出力/SearXNG答え | sed 's/"content":"//; s/"$//' | tr -d '\n')" = "おうむ返し: 天気 [検索あり]" ]
           kill %3
+          # ウェブの道具: 道具を使えるモデル(偽-大)には web_search・web_fetch を渡す。モデルが自分で検索語を決めて調べ、結果は出典として画面に届く
+          grep -F '道具を使えるモデルは、答えの途中で自分で調べられます(web_search・web_fetch)。' 出力/アプリ.log
+          C=$(curl -s -X POST -d '{"model":"偽-大"}' $B/api/conversations | sed 's/^{"id":\([0-9]*\),.*/\1/')
+          curl -s -X POST -d '{"role":"user","content":"天気を調べて"}' $B/api/conversations/$C/messages > /dev/null
+          curl -s -X POST -d "{\"conversation\":$C}" $B/api/chat | tee 出力/道具検索答え
+          grep -F '{"running":"🔍 『天気』を検索しています"}' 出力/道具検索答え
+          grep -F '{"tool":{"name":"web_search","summary":"🔍 『天気』を検索しました(2 件)","sources":[{"title":"天気 の結果 1","url":"https://example.com/1"},' 出力/道具検索答え
+          grep -o '"content":"[^"]*"' 出力/道具検索答え | sed 's/"content":"//; s/"$//' | tr -d '\n' | grep -F 'おうむ返し: 『天気』をウェブで検索した結果です。'
+          grep -F '道具 web_search: {"query":"天気"} → 『天気』をウェブで検索した結果です。' 出力/アプリ.log
+          # ページを読む道具は、この PC やローカルのネットワークを読まない
+          curl -s -X POST -d '{"role":"user","content":"天気を調べて、ページも読んで"}' $B/api/conversations/$C/messages > /dev/null
+          curl -s -X POST -d "{\"conversation\":$C}" $B/api/chat | tee 出力/道具読む答え
+          grep -F '{"running":"🌐 http://127.0.0.1:11435/api/version を読んでいます"}' 出力/道具読む答え
+          grep -F '"summary":"🌐 読めませんでした: この PC やローカルのネットワーク(127.0.0.1)は読みません","sources":[]}' 出力/道具読む答え
+          # 道具を使えないモデル(偽)には渡さない
+          curl -s -X PUT -d '{"model":"偽"}' $B/api/conversations/$C > /dev/null
+          curl -s -X POST -d "{\"conversation\":$C}" $B/api/chat | grep -c '"tool"' | grep -x 0
+          curl -s -X DELETE $B/api/conversations/$C | grep -F '{"deleted":true}'
           curl -s -o /dev/null -w '%{http_code}\n' -H 'Origin: http://evil.example' $B/api/conversations | grep -x 403
           curl -s -X PUT -d '{"model":"ない"}' $B/api/conversations/1 > /dev/null
           curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F "{\"error\":\"Ollama: model 'ない' not found"

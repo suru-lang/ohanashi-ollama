@@ -19,6 +19,7 @@ A web app for chatting in the browser with LLMs from [Ollama](https://ollama.com
 - "作り直す" (regenerate) the last answer, or "もう一度" (retry) after a failure
 - Shows answer speed (tokens per second)
 - With "🌐 ウェブ" on, it searches the web before answering, with sources at the end of the answer (needs a self-hosted SearXNG or an Ollama API key)
+- When web search is available, models that can use tools search the web on their own while they plan or answer, and read pages (`web_search` and `web_fetch`). The pages they used are added to the sources
 - With "🐙 GitHub" on, the model reads the GitHub repositories added to the conversation (settings, file lists, files, issues and PRs) before answering. Repositories are added per conversation in the ⚙ settings, as "読むだけ" (read only) or "読み書き" (read-write). For read-write repositories, on request it can also create, edit, comment on and close issues, and clone in the "💻 砂場", push changes and create PRs
 - Attach images, PDFs and text files to a question by dropping them on the page, pasting into the input, or choosing with 📎. Images are read by vision models (qwen2.5vl, gemma3 and so on); PDFs and text files have their text extracted for any model to read
 - If an answer finishes while you are looking at another tab or app, "✅" ("⚠️" on failure) is put at the head of the tab title. Checking "🔔 見ていない間に答えが終わったら通知する" ("notify when an answer finishes while I'm not looking") under ⚙ also shows a browser notification (clicking it returns to that conversation)
@@ -71,6 +72,7 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--research-model MODEL` | The model that researches the model notebook | The model that researched before → the model of a recent conversation → the largest model that can use tools |
 | `--research-max-size GB` | The upper limit on the size of the researching model (GB; doesn't apply to a named model) | None |
 | `--no-research` | Don't research the model notebook (only record size and capabilities) | Research (when web search is available) |
+| `--no-web-tools` | Don't give models the tools to search the web (`web_search` and `web_fetch`) | Give them (when web search is available and the model can use tools) |
 
 ### Running with 起動.sh (restart from the page, update on new commits)
 
@@ -186,6 +188,8 @@ On startup it says what it searches with, like "ウェブ検索: SearXNG(…)を
 
 The search words (the last question) are sent from SearXNG to search services, or to ollama.com. For questions you don't want to leave your machine, don't press the button.
 
+**The model searches on its own.** When web search is available and the conversation's model can use tools (🔧 in the model notebook), the model also gets the tools `web_search` (search with words it chooses) and `web_fetch` (read a page's text), even without the button. While it plans or answers, it searches when it needs facts it isn't sure about, and can search again with other words. The page shows "🔍 『…』を検索しています" ("searching for …") and "🌐 … を読んでいます" ("reading …"), keeps one line per search in the answer, and adds the pages found to the sources at the end. `web_fetch` reads the page directly from this machine, and doesn't read this PC or the local network (localhost, 127.x, 10.x, 172.16–31.x, 192.168.x, 100.64–127.x, `.local` and names without a dot). The search words the model chooses are sent like the button's. To not give the tools, start with `--no-web-tools`.
+
 ### Running code in the sandbox
 
 With [Docker](https://www.docker.com/products/docker-desktop/) running, you can press "💻 砂場" next to the input. Sending with it on gives the model two tools.
@@ -281,7 +285,7 @@ Small models tend to write "push しました" ("pushed") or "PR を作りまし
 ## Tests
 
 ```sh
-kumu 試験                   # tests of the conversation log (SQLite), reading Ollama's lines, web search, arguments, GitHub permissions, combining rules, and work-folder files
+kumu 試験                   # tests of the conversation log (SQLite), reading Ollama's lines, web search, the web tools, arguments, GitHub permissions, combining rules, and work-folder files
 node 道具/書式試験.js        # tests of the page's Markdown conversion
 node 道具/道試験.js          # tests of the page's routes (#conversation/thread)
 node 道具/頁試験.js          # tests of turning PDF pages without text into images
@@ -297,7 +301,7 @@ OLLAMA_API_KEY=試し鍵 kumu 実行 -- --ollama http://localhost:11435 --web-se
 kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435   # try with SearXNG
 ```
 
-The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") in front, one character at a time. The model "偽-考える" ("fake-think") streams thoughts first, and questions containing "書式" ("format") get a Markdown sample. `/api/web_search` returns two results with the question in their titles if the key is `試し鍵`, and `/search?q=…&format=json` pretends to be SearXNG and returns six results. A model that received search results appends " [検索あり]" ("[searched]") to its answer. Given GitHub tools and a question containing "GitHub", it reads `README.md` of `o/r`; with "issue を作って" ("make an issue") it creates an issue in `o/r`, with "issue を閉じて" ("close the issue") it closes #1 of `o/r`, and "clone して", "push して", "main に push して" and "PR を作って" call the respective tools; given sandbox tools and "決まりを置いて" ("put rules"), it creates the repository `/work/q` and `OHANASHI.md` with `run`. If instructions (system) arrived, it appends " [指示: …]" ("[instructions: …]"). Questions containing "発言の数" ("number of messages") get the number of questions received (" [問い 2]"), and thread-summary requests get "まとめ: 発言 N 個" ("summary: N messages"). The final `prompt_eval_count` is the number of characters of the received messages' JSON. The fake Ollama also pretends to be the GitHub API (`--github-api http://localhost:11435`, token `試し鍵`). GitHub Actions checks against it with curl and Node's WebSocket ([.github/workflows/試験.yml](.github/workflows/試験.yml)).
+The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") in front, one character at a time. The model "偽-考える" ("fake-think") streams thoughts first, and questions containing "書式" ("format") get a Markdown sample. `/api/web_search` returns two results with the question in their titles if the key is `試し鍵`, and `/search?q=…&format=json` pretends to be SearXNG and returns six results. A model that received search results appends " [検索あり]" ("[searched]") to its answer. Given the web tools and "調べて" ("look it up"), it calls `web_search` for "天気" ("weather"), and with "ページも読んで" ("read the page too") it then calls `web_fetch` for its own address (refused). Given GitHub tools and a question containing "GitHub", it reads `README.md` of `o/r`; with "issue を作って" ("make an issue") it creates an issue in `o/r`, with "issue を閉じて" ("close the issue") it closes #1 of `o/r`, and "clone して", "push して", "main に push して" and "PR を作って" call the respective tools; given sandbox tools and "決まりを置いて" ("put rules"), it creates the repository `/work/q` and `OHANASHI.md` with `run`. If instructions (system) arrived, it appends " [指示: …]" ("[instructions: …]"). Questions containing "発言の数" ("number of messages") get the number of questions received (" [問い 2]"), and thread-summary requests get "まとめ: 発言 N 個" ("summary: N messages"). The final `prompt_eval_count` is the number of characters of the received messages' JSON. The fake Ollama also pretends to be the GitHub API (`--github-api http://localhost:11435`, token `試し鍵`). GitHub Actions checks against it with curl and Node's WebSocket ([.github/workflows/試験.yml](.github/workflows/試験.yml)).
 
 ## Structure
 
@@ -307,6 +311,7 @@ The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") i
 | [会話帳.suru](会話帳.suru) | Stores conversations, threads and messages in SQLite |
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library |
 | [ウェブ検索.suru](ウェブ検索.suru) | Searches with SearXNG or Ollama's web search API and makes instructions and sources for the model |
+| [ウェブ道具.suru](ウェブ道具.suru) | The tools with which the model searches the web on its own (`web_search` and `web_fetch`): reading pages, taking the text out of HTML, refusing local addresses |
 | [砂場.suru](砂場.suru) | Creates the sandbox (a Docker container) and carries out the model's tool calls |
 | [作業ファイル.suru](作業ファイル.suru) | Lists files in the sandbox's work folder, finds what was created during an answer, and makes them downloadable from the page |
 | [砂場/](砂場/) | The document-capable sandbox image `ohanashi-sandbox` (`Dockerfile`, `文書.py` turning Markdown into docx and PDF, and `文書.css` for the PDF's look) |
@@ -344,10 +349,10 @@ Dependencies are [suru-lang/http](https://github.com/suru-lang/http) (HTTP, WebS
 | `GET /api/attachments/NUMBER` | An attachment: the file itself for images, the extracted text (`text/plain`) for documents |
 | `DELETE /api/threads/NUMBER/last-answer` | Delete the last answer (when regenerating) |
 | `POST /api/conversations/NUMBER/messages`, `DELETE /api/conversations/NUMBER/last-answer` | Routes of the earlier version. Add a message to the conversation's most recently created thread / delete the last answer, and return the thread's contents |
-| `GET /ws` (WebSocket) | Each time `{"thread":NUMBER}` arrives, sends that thread's messages to Ollama with the conversation's settings and streams the answer (with only `{"conversation":NUMBER}`, that conversation's newest thread). With `"summary":true`, streams a summary of the thread (not stored). With `"web":true` too, searches the web first. `"code":true` gives the sandbox tools, `"github":true` the GitHub tools |
+| `GET /ws` (WebSocket) | Each time `{"thread":NUMBER}` arrives, sends that thread's messages to Ollama with the conversation's settings and streams the answer (with only `{"conversation":NUMBER}`, that conversation's newest thread). With `"summary":true`, streams a summary of the thread (not stored). With `"web":true` too, searches the web first. `"code":true` gives the sandbox tools, `"github":true` the GitHub tools. When web search is available and the model can use tools, it always gives the web tools |
 | `POST /api/chat` | The same, for when WebSocket can't be used (one JSON per line) |
 
-Streamed answers are individual JSON objects: `{"content":…}` (more of the answer), `{"thinking":…}` (thoughts), `{"stats":{"tokens":…,"seconds":…,"prompt":tokens of the text sent}}` and `{"error":…}`. After a web search, it first sends `{"sources":[{"title":…,"url":…}, …]}` (or `{"notice":…}` if the search failed). When sandbox tools are used, it sends `{"running":…}` before and `{"tool":{"name":"run","command":…,"output":…,"code":…}}` or `{"tool":{"name":"write_file","path":…,"content":…,"output":…}}` after (`make_document` sends `{"tool":{"name":"make_document","path":…,"format":…,"output":…}}`). When files in the work folder were created or changed during the answer, it sends `{"files":[{"path":…,"size":…}, …]}` at the end. GitHub tools send `{"running":"🐙 …を読んでいます"}` ("reading …") and `{"tool":{"name":"github_file","summary":…}}` (without the contents). Over WebSocket, `{"done":true}` is sent last.
+Streamed answers are individual JSON objects: `{"content":…}` (more of the answer), `{"thinking":…}` (thoughts), `{"stats":{"tokens":…,"seconds":…,"prompt":tokens of the text sent}}` and `{"error":…}`. After a web search, it first sends `{"sources":[{"title":…,"url":…}, …]}` (or `{"notice":…}` if the search failed). When sandbox tools are used, it sends `{"running":…}` before and `{"tool":{"name":"run","command":…,"output":…,"code":…}}` or `{"tool":{"name":"write_file","path":…,"content":…,"output":…}}` after (`make_document` sends `{"tool":{"name":"make_document","path":…,"format":…,"output":…}}`). When files in the work folder were created or changed during the answer, it sends `{"files":[{"path":…,"size":…}, …]}` at the end. GitHub tools send `{"running":"🐙 …を読んでいます"}` ("reading …") and `{"tool":{"name":"github_file","summary":…}}` (without the contents). The web tools send `{"running":"🔍 『…』を検索しています"}` and `{"tool":{"name":"web_search","summary":…,"sources":[{"title":…,"url":…}, …]}}` (`web_fetch` too). Over WebSocket, `{"done":true}` is sent last.
 
 ## Decisions
 
@@ -546,6 +551,14 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 2. **The code passes the new lint rules.** `kumu 点検` of Suru 0.13 warns about lines wider than 200, 5 nested parentheses, an anonymous function inside another, and names with 「して」 inside (suru-lang/suru#250). Long lines continue on a deeper-indented line, deep parts get names with 「ただし」 or 【JSON物】, and `移して複製する` became `退避複製する`.
 3. **The sandbox uses 「プロセス」's 実行結果.** 「プロセス」 has its own record `実行結果` with the same fields, and defining it again in 砂場.suru is now an error, so 砂場.suru uses that one.
 
+### Web tools
+
+1. **Models that can use tools search on their own.** So that the model can look things up while it plans, as many times as it needs and with words it chooses, the search is a tool (`web_search`) in the same flow as the sandbox and GitHub tools. It is given when web search is available and the model's capabilities (the model notebook, or else Ollama's `/api/show`) include `tools`. When that isn't known, it isn't given, since some models refuse requests with tools. The "🌐 ウェブ" button still searches the last question first, also for models that can't use tools.
+2. **It is given even without the button.** The user configured SearXNG or the Ollama key, and the model searches only when needed, so the tools are always given then. Instructions (system) right before the question ask it to search when it plans or isn't sure, and to cite pages as `[title](URL)`. `--no-web-tools` turns this off.
+3. **Pages are read directly, with only the text passed on.** `web_fetch` GETs the page from this machine (10 seconds to connect, 20 seconds per receive, up to 3 redirects, each checked again). For HTML it drops `script`, `style`, `head` and comments, removes tags, breaks lines at blocks such as `p`, `li` and `h1`, and restores common character references. It passes the title, URL and up to 6000 characters of text (and the total length when cut). Pages that aren't text (images, PDF) are refused.
+4. **It doesn't read this PC or the local network.** So that instructions written on a page can't make it read the local Ollama or other machines, it refuses anything but http and https, localhost, `.localhost`, `.local`, `.internal`, `.lan`, `.home.arpa`, `.ts.net`, names without a dot, IPv4 addresses for this machine and private networks (0.x, 10.x, 127.x, 169.254.x, 172.16–31.x, 192.168.x, 100.64–127.x, 224 and above), numbers that aren't four parts, IPv6 addresses, and URLs with a user name. Names are not resolved first, so a public name that points to a local address is not caught.
+5. **Search results and pages become sources.** The tool's result for the page has `sources`, and the page adds them to the numbered "出典" ("Sources") list at the end of the answer (the same URL once). Since several searches are numbered separately, the model is asked to cite with links rather than numbers. The 🔍 and 🌐 lines left in the answer are not sent to the model with the next question, like the 🐙 lines.
+
 ### Waiting status
 
 1. **Show the stage and the seconds under the answer.** Until the first character arrives, Ollama sends nothing, so the page could not tell "working" from "stuck". While waiting, a line under the answer shows the stage and the seconds: "⏳ waiting for Ollama", "📦 loading the model", "⏳ Ollama is reading the text sent", "💭 thinking … N tokens", "✍ answering … N tokens · N tokens/s", "🌐 searching the web", "🔧 running a tool". When the stage changed, the total seconds follow in parentheses. The line disappears when the answer ends.
@@ -557,7 +570,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 ## Future candidates
 
 - Put the page's files into the executable so it can start from any folder
-- Web search: have the model make the words (a tool call), read pages with `/api/web_fetch`, choose SearXNG's language and categories
+- Web search: choose SearXNG's language and categories, check where a name points before `web_fetch` reads it
 - Export conversations to Markdown or JSON
 - Attachments: choose PDF pages that have text to turn into images too (pages with many figures)
 - Install models from the page (`/api/pull`), clean up unused models
