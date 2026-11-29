@@ -326,6 +326,7 @@ Dependencies are [suru-lang/http](https://github.com/suru-lang/http) (HTTP, WebS
 |---|---|
 | `GET /api/github/repos` | Candidate repositories to add to conversations (those the token can use; only those within `--github-repos` if given) `{"repos":[…]}` |
 | `GET /api/info` | Where Ollama is and its version, and whether web search and the sandbox are available `{"ollama":…,"version":…,"web":bool,"sandbox":bool,"documents":bool (whether the sandbox can make documents),"github":bool,"githubRepos":[…],"githubUser":…}` |
+| `GET /api/status` | Whether Ollama answers, and the models loaded in memory now (Ollama's `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":bytes,"vram":bytes on the GPU,"expires":…}, …]}` or `{"ok":false,"error":…}` (always 200). The page asks it while waiting for an answer |
 | `GET /api/models` | Names of installed models, the model notebook and recommendations `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":bytes,"family":…,"params":billions,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…} or null,"notes":…,"researcher":…,"researched":time,"failed":bool,"manual":bool},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
 | `PUT /api/models` | Edit the model notebook by hand `{"name":…,"summary":…,"scores":{…},"notes":…}` (with `"manual":false`, stop hand-editing and re-research next time) |
 | `POST /api/models/research` | Re-research `{"name":… (all if omitted),"researcher":… (chosen if omitted)}`. Progress is in `/api/info`'s `"catalog":{"state":…,"done":…,"total":…,"researcher":…,"message":…}` |
@@ -544,6 +545,14 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 1. **Suru 0.13.0 or later is required.** JSON objects are written one member per line with 【JSON物】, and one-element lists with `X だけ`, both new in Suru 0.13.0. The http library is now 0.10.0.
 2. **The code passes the new lint rules.** `kumu 点検` of Suru 0.13 warns about lines wider than 200, 5 nested parentheses, an anonymous function inside another, and names with 「して」 inside (suru-lang/suru#250). Long lines continue on a deeper-indented line, deep parts get names with 「ただし」 or 【JSON物】, and `移して複製する` became `退避複製する`.
 3. **The sandbox uses 「プロセス」's 実行結果.** 「プロセス」 has its own record `実行結果` with the same fields, and defining it again in 砂場.suru is now an error, so 砂場.suru uses that one.
+
+### Waiting status
+
+1. **Show the stage and the seconds under the answer.** Until the first character arrives, Ollama sends nothing, so the page could not tell "working" from "stuck". While waiting, a line under the answer shows the stage and the seconds: "⏳ waiting for Ollama", "📦 loading the model", "⏳ Ollama is reading the text sent", "💭 thinking … N tokens", "✍ answering … N tokens · N tokens/s", "🌐 searching the web", "🔧 running a tool". When the stage changed, the total seconds follow in parentheses. The line disappears when the answer ends.
+2. **Loading is told by `/api/ps`.** While waiting (and while searching the web), the page asks `GET /api/status` every 3 seconds. The server asks Ollama's `/api/ps` (suru-lang/ollama 0.3.0's `Ollama読込モデル群取得する`). `/api/ps` lists only models that finished loading, so if the conversation's model (or `MODEL:latest`) is not there, the page shows "loading the model". If it is there, the wait is Ollama reading the text sent; if less than all of the model is on the GPU, the GPU share is shown too (the rest on the CPU is slow). If Ollama can't be reached, "⚠ can't reach Ollama (reason)" is shown.
+3. **The server's WebSocket thread is not involved.** `/api/status` is an ordinary route. WebSocket connections each run in their own thread, so it can be answered while an answer is streaming.
+4. **Tokens are counted on the page.** Ollama sends one token per line, so the page counts `{"content"}` and `{"thinking"}` messages as tokens. The exact count still comes from `{"stats"}` at the end.
+5. **Nothing stops on its own.** A big model can take more than a minute to load, so there is no timeout. Stopping is left to the "止める" ("stop") button.
 
 ## Future candidates
 

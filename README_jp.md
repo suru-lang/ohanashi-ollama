@@ -326,6 +326,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 |---|---|
 | `GET /api/github/repos` | 会話に足すリポジトリの候補(鍵で使えるもの。`--github-repos` があればそれに入るものだけ) `{"repos":[…]}` |
 | `GET /api/info` | Ollama の場所と版、ウェブ検索と砂場を使えるか `{"ollama":…,"version":…,"web":真偽,"sandbox":真偽,"documents":真偽(砂場で文書を作れるか),"github":真偽,"githubRepos":[…],"githubUser":…}` |
+| `GET /api/status` | Ollama が答えるかと、今メモリに読み込んであるモデル(Ollama の `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":バイト,"vram":GPU に載せたバイト,"expires":…}, …]}` か `{"ok":false,"error":…}`(いつも 200)。画面が答えを待つ間に聞きます |
 | `GET /api/models` | 入っているモデルの名前と、モデル帳とおすすめ `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":バイト,"family":…,"params":10億の数,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…}かnull,"notes":…,"researcher":…,"researched":時刻,"failed":真偽,"manual":真偽},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
 | `PUT /api/models` | モデル帳を手で直す `{"name":…,"summary":…,"scores":{…},"notes":…}`(`"manual":false` なら手直しをやめて、次に調べ直す) |
 | `POST /api/models/research` | 調べ直す `{"name":…(省くと全部),"researcher":…(省くと選ぶ)}`。様子は `/api/info` の `"catalog":{"state":…,"done":…,"total":…,"researcher":…,"message":…}` |
@@ -544,6 +545,14 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 1. **する 0.13.0 以上が要る。** JSON の物を【JSON物】で1行に1項目で書き、要素が1つのリストを `X だけ` で書いています。どちらも する 0.13.0 で入りました。http ライブラリは 0.10.0 にしました。
 2. **新しい点検の決まりに合わせる。** する 0.13 の `kumu 点検` は、幅が 200 を超える行・5重のかっこ・無名関数の中の無名関数・「して」の入った名前を知らせます(suru-lang/suru#250)。長い行は深く字下げした次の行に続け、深いところは「ただし」か【JSON物】で名前を付け、`移して複製する` は `退避複製する` にしました。
 3. **砂場は「プロセス」の 実行結果 を使う。** 「プロセス」に同じ欄の組 `実行結果` があり、砂場.suru でもう一度定義するとエラーになるので、そちらを使います。
+
+### 待ちの様子
+
+1. **答えの下に段階と秒を出す。** 1文字目が届くまで Ollama は何も送らないので、画面は「動いている」と「固まった」の区別がつきませんでした。待っている間は、答えの下の行に、段階と秒を出します: 「⏳ Ollama の返事を待っています」「📦 モデルを読み込んでいます」「⏳ Ollama が送った文を読んでいます」「💭 考えています… N トークン」「✍ 答えています… N トークン · N トークン/秒」「🌐 ウェブで調べています」「🔧 道具を動かしています」。段階が変わったあとは、かっこの中に全部の秒も出します。答えが終わったら行を消します。
+2. **読み込み中は `/api/ps` で知る。** 待っている間(とウェブで調べている間)は、画面が 3 秒ごとに `GET /api/status` を聞きます。サーバーは Ollama の `/api/ps`(suru-lang/ollama 0.3.0 の `Ollama読込モデル群取得する`)を聞きます。`/api/ps` には読み込み終わったモデルしか出ないので、会話のモデル(か `モデル:latest`)がなければ「モデルを読み込んでいます」と出します。あれば、Ollama が送った文を読んでいる待ちです。モデルの全部が GPU に載っていなければ、GPU の割合も出します(残りは CPU なので遅い)。Ollama につながらなければ「⚠ Ollama につながりません(理由)」と出します。
+3. **サーバーの WebSocket のスレッドには関わらない。** `/api/status` は普通の道です。WebSocket は接続ごとに別のスレッドで動くので、答えを流している途中でも答えられます。
+4. **トークンは画面で数える。** Ollama は1行に1トークンを送るので、画面は `{"content"}` と `{"thinking"}` の伝言の数をトークンの数とします。正しい数は、今までどおり終わりの `{"stats"}` で出します。
+5. **ひとりでには止めない。** 大きいモデルの読み込みは 1 分を超えることがあるので、時間切れは作りません。止めるのは「止める」ボタンに任せます。
 
 ## 今後の候補
 
