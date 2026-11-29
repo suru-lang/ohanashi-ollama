@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ログイン - おはなし</title>
+<link rel="icon" href="するぞう.svg" type="image/svg+xml">
+<link rel="stylesheet" href="様式.css">
+</head>
+<body class="入口面">
+<main class="入口">
+  <div class="横欄頭"><img src="するぞう.svg" alt="" class="印"><span class="名">おはなし</span></div>
+  <form id="入口形">
+    <h1 id="入口題">ログイン</h1>
+    <p id="初回案内" class="淡 小字" hidden>まだアカウントがありません。はじめのアカウントは管理する人になり、今までの会話と決まりを引き継ぎます。「はじめの鍵」は、サーバーを起動した端末に出ています。</p>
+    <label id="鍵欄" hidden>はじめの鍵<input id="鍵" autocomplete="off" spellcheck="false"></label>
+    <label>名前<input id="名前" autocomplete="username" required maxlength="40"></label>
+    <label>合言葉<input id="合言葉" type="password" autocomplete="current-password" required></label>
+    <label id="確認欄" hidden>合言葉をもう一度<input id="確認" type="password" autocomplete="new-password"></label>
+    <div id="入口知らせ" class="誤り" role="alert" hidden></div>
+    <button id="入る" type="submit" class="主">ログイン</button>
+  </form>
+</main>
+<script src="入口.js"></script>
+</body>
+</html>

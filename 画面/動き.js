@@ -59,10 +59,29 @@ async function API(道, 方法 = "GET", 本文) {
     headers: 本文 === undefined ? {} : { "Content-Type": "application/json" },
     body: 本文 === undefined ? undefined : JSON.stringify(本文),
   });
+  if (r.status === 401) ログインへ();
   const j = await r.json().catch(() => ({ error: `${r.status} ${r.statusText}` }));
   if (!r.ok) throw new Error(j.error || `${r.status}`);
   return j;
 }
+
+// ログインしていない(印の期限が過ぎた・ほかの機械で合言葉を変えた)ときは、ログインの画面へ。開いていた道は持っていく
+function ログインへ() {
+  location.replace("入口.html" + location.hash);
+}
+
+// 横の欄の下に、ログインしている人とアカウント・ログアウトを出す
+async function 利用者表示() {
+  const a = await API("auth");
+  if (!a.user) { ログインへ(); return; }
+  $("利用者名").textContent = `👤 ${a.user.name}`;
+  $("利用者欄").hidden = false;
+}
+$("ログアウト").addEventListener("click", async (e) => {
+  e.preventDefault();
+  await fetch("api/auth/logout", { method: "POST" }).catch(() => {});
+  ログインへ();
+});
 
 function 保存値(名, 既定) {
   try { return localStorage.getItem(名) ?? 既定; } catch { return 既定; }
@@ -995,6 +1014,7 @@ async function WebSocketで聞く(本文, 受け取る, 合図) {
 // POST api/chat で聞く。答えは1行1つの JSON
 async function fetchで聞く(本文, 受け取る, 合図) {
   const r = await fetch("api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: 本文, signal: 合図 });
+  if (r.status === 401) ログインへ();
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   const 読み手 = r.body.pipeThrough(new TextDecoderStream()).getReader();
   let 残り = "";
@@ -1502,6 +1522,7 @@ $("帳調べ直す").addEventListener("click", () => 帳調べ直す(""));
 // --- 始める ---
 
 (async () => {
+  利用者表示().catch(() => {});
   API("info").then((i) => {
     $("接続先").textContent = i.version ? `Ollama ${i.version} · ${i.ollama}` : `${i.ollama}(つながっていません)`;
     if (i.sandbox) {

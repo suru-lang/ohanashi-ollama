@@ -24,6 +24,7 @@ A web app for chatting in the browser with LLMs from [Ollama](https://ollama.com
 - Attach images, PDFs and text files to a question by dropping them on the page, pasting into the input, or choosing with 📎. Images are read by vision models (qwen2.5vl, gemma3 and so on); PDFs and text files have their text extracted for any model to read
 - If an answer finishes while you are looking at another tab or app, "✅" ("⚠️" on failure) is put at the head of the tab title. Checking "🔔 見ていない間に答えが終わったら通知する" ("notify when an answer finishes while I'm not looking") under ⚙ also shows a browser notification (clicking it returns to that conversation)
 - Works at smartphone width too, and follows the dark color setting
+- Log in with a name and password. Accounts are per person: conversations, threads, rules and the sandbox's work folders are visible only to their owner. The first account is the administrator and creates accounts for others
 
 ## Running
 
@@ -87,7 +88,7 @@ With `--watch SECONDS`, it runs `git fetch` every that many seconds and updates 
 
 If rebuilding fails (`git pull` can't run, `kumu 作る` doesn't pass), the previous app keeps running and the reason is shown in the page's ⚙ and the terminal. A failed commit isn't retried until the next new commit arrives. Changes to `起動.sh` itself take effect when `起動.sh` is restarted. Ctrl-C stops it together with the app.
 
-**Note:** anyone who can open the page can ask for a restart (it only updates the local branch and rebuilds; it can't run other code).
+**Note:** only the administrator (the first account) can ask for a restart (it only updates the local branch and rebuilds; it can't run other code).
 
 ### Opening over https from other machines (Tailscale Serve)
 
@@ -100,6 +101,18 @@ To open it from other machines such as phones, put [Tailscale](https://tailscale
 To stop, use `tailscale serve --https=443 off`. `tailscale serve status` shows the current setup.
 
 **Note:** creating an HTTPS certificate puts the machine name and tailnet name in the public certificate logs (Certificate Transparency). The contents of conversations aren't visible from outside.
+
+### Logging in and accounts
+
+To use the page, you log in with a name and password.
+
+1. On the first start, the terminal shows `ログイン: まだアカウントがありません。… はじめの鍵: 1a2b3c4d5e6f` ("no accounts yet … setup key"). Open the page and enter this setup key with a name and password (8 characters or more) to create the first account
+2. The first account is the administrator. Conversations and rules made with earlier versions belong to this person
+3. The administrator creates accounts for other people from "アカウント" ("account") at the bottom left (a name and a temporary password). Each person can change their password under "アカウント"
+4. Conversations, threads, rules, attachments and the sandbox's work folders are per person and invisible to others. The model notebook is shared
+5. The GitHub token (`GITHUB_TOKEN`), "🔄 最新にして再起動" (update and restart), and editing and re-researching the model notebook are for the administrator only
+
+A login lasts 30 days. Changing your password ends logins on other machines. If someone forgets their password, the administrator can change it under "アカウント".
 
 ### Modes and the model notebook
 
@@ -301,7 +314,7 @@ OLLAMA_API_KEY=試し鍵 kumu 実行 -- --ollama http://localhost:11435 --web-se
 kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435   # try with SearXNG
 ```
 
-The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") in front, one character at a time. The model "偽-考える" ("fake-think") streams thoughts first, and questions containing "書式" ("format") get a Markdown sample. `/api/web_search` returns two results with the question in their titles if the key is `試し鍵`, and `/search?q=…&format=json` pretends to be SearXNG and returns six results. A model that received search results appends " [検索あり]" ("[searched]") to its answer. Given the web tools and "調べて" ("look it up"), it calls `web_search` for "天気" ("weather"), and with "ページも読んで" ("read the page too") it then calls `web_fetch` for its own address (refused). Given GitHub tools and a question containing "GitHub", it reads `README.md` of `o/r`; with "issue を作って" ("make an issue") it creates an issue in `o/r`, with "issue を閉じて" ("close the issue") it closes #1 of `o/r`, and "clone して", "push して", "main に push して" and "PR を作って" call the respective tools; given sandbox tools and "決まりを置いて" ("put rules"), it creates the repository `/work/q` and `OHANASHI.md` with `run`. If instructions (system) arrived, it appends " [指示: …]" ("[instructions: …]"). Questions containing "発言の数" ("number of messages") get the number of questions received (" [問い 2]"), and thread-summary requests get "まとめ: 発言 N 個" ("summary: N messages"). The final `prompt_eval_count` is the number of characters of the received messages' JSON. The fake Ollama also pretends to be the GitHub API (`--github-api http://localhost:11435`, token `試し鍵`). GitHub Actions checks against it with curl and Node's WebSocket ([.github/workflows/試験.yml](.github/workflows/試験.yml)).
+The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") in front, one character at a time. The model "偽-考える" ("fake-think") streams thoughts first, and questions containing "書式" ("format") get a Markdown sample. `/api/web_search` returns two results with the question in their titles if the key is `試し鍵`, and `/search?q=…&format=json` pretends to be SearXNG and returns six results. A model that received search results appends " [検索あり]" ("[searched]") to its answer. Given the web tools and "調べて" ("look it up"), it calls `web_search` for "天気" ("weather"), and with "ページも読んで" ("read the page too") it then calls `web_fetch` for its own address (refused). Given GitHub tools and a question containing "GitHub", it reads `README.md` of `o/r`; with "issue を作って" ("make an issue") it creates an issue in `o/r`, with "issue を閉じて" ("close the issue") it closes #1 of `o/r`, and "clone して", "push して", "main に push して" and "PR を作って" call the respective tools; given sandbox tools and "決まりを置いて" ("put rules"), it creates the repository `/work/q` and `OHANASHI.md` with `run`. If instructions (system) arrived, it appends " [指示: …]" ("[instructions: …]"). Questions containing "発言の数" ("number of messages") get the number of questions received (" [問い 2]"), and thread-summary requests get "まとめ: 発言 N 個" ("summary: N messages"). The final `prompt_eval_count` is the number of characters of the received messages' JSON. The fake Ollama also pretends to be the GitHub API (`--github-api http://localhost:11435`, token `試し鍵`). GitHub Actions checks against it with curl and Node's WebSocket ([.github/workflows/試験.yml](.github/workflows/試験.yml)). When trying by hand, `sh 道具/試しログイン.sh 8080 STARTUP_LOG` creates and logs in a test account "試し" (password `試しの合言葉です`), and `curl -b 出力/クッキー8080 …` calls the routes.
 
 ## Structure
 
@@ -309,6 +322,7 @@ The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") i
 |---|---|
 | [本体.suru](本体.suru) | The server: answers per route, WebSocket, streaming Ollama's answers to the browser |
 | [会話帳.suru](会話帳.suru) | Stores conversations, threads and messages in SQLite |
+| [利用者帳.suru](利用者帳.suru) | Stores accounts (names and password hashes) and login tokens in SQLite; password PBKDF2 and cookies |
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library |
 | [ウェブ検索.suru](ウェブ検索.suru) | Searches with SearXNG or Ollama's web search API and makes instructions and sources for the model |
 | [ウェブ道具.suru](ウェブ道具.suru) | The tools with which the model searches the web on its own (`web_search` and `web_fetch`): reading pages, taking the text out of HTML, refusing local addresses |
@@ -320,15 +334,24 @@ The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") i
 | [GitHub作業.suru](GitHub作業.suru) | Tools that clone into the sandbox's work folder and commit and push changes (git runs locally) |
 | [設定.suru](設定.suru) | Startup arguments and `OLLAMA_HOST`, `OLLAMA_API_KEY`, `SEARXNG_URL`, `GITHUB_TOKEN` |
 | [起動.sh](起動.sh) | Builds and runs, and updates and restarts when asked from the page or when there are new commits |
-| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes) |
+| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | [pdf.js](https://github.com/mozilla/pdf.js) for extracting PDF text (`legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` and `cmaps/` of pdfjs-dist 4.10.38; Apache-2.0, [LICENSE](画面/外/pdfjs/LICENSE)) |
 
 Dependencies are [suru-lang/http](https://github.com/suru-lang/http) (HTTP, WebSocket, HTTP and HTTPS clients), [suru-lang/sqlite](https://github.com/suru-lang/sqlite), [suru-lang/github](https://github.com/suru-lang/github) (the GitHub API) and [suru-lang/ollama](https://github.com/suru-lang/ollama) (the Ollama API).
 
 ### Server routes
 
+Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie `ohanashi_session`; 401 without it). Numbers of conversations, threads, rules and attachments are numbers within each person's log.
+
 | Route | Answer |
 |---|---|
+| `GET /api/auth` | The logged-in person `{"user":{"id":…,"name":…,"admin":bool} or null,"setup":whether there is no one yet}` |
+| `POST /api/auth/login` | Log in `{"name":…,"password":…}`. Gives the cookie; 401 if wrong |
+| `POST /api/auth/setup` | Create the first account `{"code":setup key,"name":…,"password":…}` (only while there is no one yet) |
+| `POST /api/auth/logout` | Log out |
+| `PUT /api/auth/password` | Change your own password `{"current":…,"password":…}` (logins on other machines end) |
+| `GET・POST /api/users` | Administrator only. The list of accounts `[{"id":…,"name":…,"admin":bool,"created":…}, …]`; create an account `{"name":…,"password":…}` |
+| `PUT・DELETE /api/users/NUMBER` | Administrator only. Change the password `{"password":…}` (all of that person's logins end); delete the account (the first account can't be deleted; the conversation file is kept) |
 | `GET /api/github/repos` | Candidate repositories to add to conversations (those the token can use; only those within `--github-repos` if given) `{"repos":[…]}` |
 | `GET /api/info` | Where Ollama is and its version, and whether web search and the sandbox are available `{"ollama":…,"version":…,"web":bool,"sandbox":bool,"documents":bool (whether the sandbox can make documents),"github":bool,"githubRepos":[…],"githubUser":…}` |
 | `GET /api/models` | Names of installed models, the model notebook and recommendations `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":bytes,"family":…,"params":billions,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…} or null,"notes":…,"researcher":…,"researched":time,"failed":bool,"manual":bool},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
@@ -558,6 +581,16 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 4. **It doesn't read this PC or the local network.** So that instructions written on a page can't make it read the local Ollama or other machines, it refuses anything but http and https, localhost, `.localhost`, `.local`, `.internal`, `.lan`, `.home.arpa`, `.ts.net`, names without a dot, IPv4 addresses for this machine and private networks (0.x, 10.x, 127.x, 169.254.x, 172.16–31.x, 192.168.x, 100.64–127.x, 224 and above), numbers that aren't four parts, IPv6 addresses, and URLs with a user name. Names are not resolved first, so a public name that points to a local address is not caught.
 5. **Search results and pages become sources.** The tool's result for the page has `sources`, and the page adds them to the numbered "出典" ("Sources") list at the end of the answer (the same URL once). Since several searches are numbered separately, the model is asked to cite with links rather than numbers. The 🔍 and 🌐 lines left in the answer are not sent to the model with the next question, like the 🐙 lines.
 
+### Login
+
+1. **Per-person accounts.** So that a family or others can share one server, it uses per-person accounts rather than one shared password or the Tailscale identity. It protects the same way behind Tailscale Serve and with `--listen 0.0.0.0`.
+2. **A separate log file per person.** The first person's conversations stay in the `--db` file as before; other people's conversations go in separate files such as `ohanashi.利用者2.db`. That way no route reading conversations has to be changed one by one to keep people from reading each other's. The account and login tables and the model notebook are in the `--db` file and shared. The sandbox's work folder is `作業/利用者2/CONVERSATION_NUMBER`, and the container name is `ohanashi-PORT-u2-CONVERSATION_NUMBER`. Account numbers are never reused (AUTOINCREMENT), so a new person never reads a deleted person's file.
+3. **The first account needs the key from the terminal.** So that whoever opens the page first doesn't become the administrator instead of the person who started it, while there is no one yet each start makes a random 12-character setup key and prints it in the terminal, and the first account can be created only with it.
+4. **Only password hashes are stored.** A salt (16 random bytes) and the PBKDF2-HMAC-SHA256 hash are stored as `pbkdf2_sha256$ITERATIONS$SALT$HASH`. HMAC written in する is slow, so it iterates 1000 times (about 0.5 seconds per login). The count is stored too, so it can be raised later. A wrong name or password, or a wrong setup key, is answered after waiting 1 second.
+5. **Logins are passed in a cookie.** 32 random bytes go in an `HttpOnly`, `SameSite=Lax` cookie (also `Secure` when opened over https), and only the SHA-256 hash is stored. It expires after 30 days. WebSocket checks the cookie at the first handshake too. Requests from other sites are refused by Origin as before.
+6. **Things only the administrator can use.** There is one GitHub token per server, and giving it to others would let anyone write with it. So the GitHub tools, restarting, and editing and re-researching the model notebook are for the administrator only. Other people's `/api/info` has `"github":false` and `"restart":false`.
+7. **The page's files can be read without logging in.** To serve `入口.html`, everything other than `/api/` and `/ws` can be read without logging in (the page's files contain no conversations). The page moves to `入口.html` when it gets a 401.
+
 ## Future candidates
 
 - Put the page's files into the executable so it can start from any folder
@@ -571,6 +604,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 - Rewrite a question and remake from there
 - Model book: shorten Ollama's `keep_alive` when researching, record each model's strong languages, choose the researcher on the page
 - Rules: writing `@name` in a question reads that rule for that question only. Export and import rules as Markdown files
+- Login: skip the password with the Tailscale Serve identity (`Tailscale-User-Login`), more than one administrator, per-person GitHub tokens
 
 ## License
 

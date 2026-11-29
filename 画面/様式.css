@@ -337,3 +337,22 @@ button.切替:disabled { opacity: 0.45; cursor: not-allowed; }
 .帳編集 { display: flex; flex-direction: column; gap: 6px; }
 .帳編集 textarea, .帳編集 input:not([type]) { width: 100%; padding: 5px 8px; border: 1px solid var(--線); border-radius: 10px; background: var(--面); }
 .帳編集 input[type="number"] { width: 3.5em; margin-left: 4px; }
+
+/* --- ログインとアカウントの画面(入口.html・アカウント.html) --- */
+body.入口面 { display: block; overflow: auto; }
+.入口 { max-width: 380px; margin: 0 auto; padding: 40px 16px; }
+.入口.広 { max-width: 560px; }
+.入口 h1 { font-size: 1.3rem; margin: 20px 0 8px; padding: 0; flex: none; white-space: normal; cursor: auto; }
+.入口 h2 { font-size: 1rem; margin: 24px 0 6px; }
+.入口 form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; padding: 0; border: none; background: none; }
+.入口 label { display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
+.入口 input { padding: 7px 10px; border: 1px solid var(--線); border-radius: 10px; background: var(--面); }
+.入口 form button { align-self: flex-start; }
+.入口 a { color: inherit; }
+.入口 .誤り, .入口 .済 { padding: 8px 12px; border-radius: 10px; font-size: 0.9rem; margin-top: 10px; }
+.入口 .誤り { background: color-mix(in srgb, var(--誤) 12%, var(--面)); color: var(--誤); }
+.入口 .済 { background: var(--面); border: 1px solid var(--線); }
+.人行 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--線); }
+.人行 .人名 { flex: 1; min-width: 8em; }
+#利用者欄 { font-size: 0.8rem; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+#利用者欄 a { color: inherit; }

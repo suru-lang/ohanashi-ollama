@@ -56,6 +56,26 @@ jobs:
           ./出力/偽Ollama 11435 > 出力/偽Ollama.log 2>&1 &
           OLLAMA_API_KEY=試し鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11435 --db 出力/試し.db --port 8090 --web-search http://127.0.0.1:11435/api/web_search --no-research > 出力/アプリ.log 2>&1 &
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8090/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8090 出力/アプリ.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
+          # ログイン: 印がなければ 401。名前か合言葉が違えば 401。はじめの人のほかは、自分の会話だけが見え、管理の道は 403
+          command curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/conversations | grep -x 401
+          command curl -s -o /dev/null -w '%{http_code}\n' -H 'Upgrade: websocket' -H 'Connection: Upgrade' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Sec-WebSocket-Version: 13' http://127.0.0.1:8090/ws | grep -x 401
+          command curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/ | grep -x 200
+          command curl -s http://127.0.0.1:8090/api/auth | grep -x '{"user":null,"setup":false}'
+          command curl -s -X POST -d '{"name":"試し","password":"違う合言葉です"}' http://127.0.0.1:8090/api/auth/login | grep -F '名前か合言葉が違います'
+          curl -s http://127.0.0.1:8090/api/auth | grep -x '{"user":{"id":1,"name":"試し","admin":true},"setup":false}'
+          curl -s -X POST -d '{"name":"二人目","password":"二人目の合言葉です"}' http://127.0.0.1:8090/api/users | grep -x '{"id":2,"name":"二人目","admin":false}'
+          command curl -s -c 出力/クッキー二人目 -X POST -d '{"name":"二人目","password":"二人目の合言葉です"}' http://127.0.0.1:8090/api/auth/login | grep -F '"id":2'
+          command curl -s -b 出力/クッキー二人目 -X POST -d '{"model":"偽"}' http://127.0.0.1:8090/api/conversations | grep -F '"id":1'
+          command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/users | grep -x 403
+          command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8090/api/restart | grep -x 403
+          command curl -s -b 出力/クッキー二人目 -X POST http://127.0.0.1:8090/api/auth/logout | grep -F '{"ok":true}'
+          command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/conversations | grep -x 401
+          [ -f 出力/試し.利用者2.db ]
+          curl -s -X DELETE http://127.0.0.1:8090/api/users/1 | grep -F '消せません'
+          curl -s -X DELETE http://127.0.0.1:8090/api/users/2 | grep -x '{"deleted":2}'
           B=http://127.0.0.1:8090
           curl -s -o /dev/null -w '%{http_code} %{content_type}\n' $B/ | grep -x '200 text/html; charset=utf-8'
           curl -s $B/api/info | grep -F '"version":"0.0.0-偽","web":true'
@@ -80,6 +100,9 @@ jobs:
           # SearXNG: 問いを URL に符号化して送り、はじめの5つを使う(偽の SearXNG は6つ返す)
           ./出力/ohanashi-ollama --ollama http://127.0.0.1:11435 --db 出力/試し.db --port 8091 --searxng http://127.0.0.1:11435/ --no-research > 出力/アプリ2.log 2>&1 &
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8091/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8091 出力/アプリ2.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           curl -s http://127.0.0.1:8091/api/info | grep -F '"web":true'
           curl -s -X POST -d '{"conversation":1,"web":true}' http://127.0.0.1:8091/api/chat | tee 出力/SearXNG答え
           head -1 出力/SearXNG答え | grep -F '{"sources":[{"title":"%E5%A4%A9%E6%B0%97 の結果 1"'
@@ -107,11 +130,12 @@ jobs:
           curl -s -o /dev/null -w '%{http_code}\n' -H 'Origin: http://evil.example' $B/api/conversations | grep -x 403
           curl -s -X PUT -d '{"model":"ない"}' $B/api/conversations/1 > /dev/null
           curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F "{\"error\":\"Ollama: model 'ない' not found"
-          node -e '
-            const ws = new WebSocket("ws://127.0.0.1:8090/ws"); const got = [];
+          C="$(cat 出力/クッキー値8090)" node -e '
+            const 見出し = { Cookie: process.env.C };
+            const ws = new WebSocket("ws://127.0.0.1:8090/ws", { headers: 見出し }); const got = [];
             const t = setTimeout(() => { console.error("時間切れ", got); process.exit(1); }, 10000);
             const 開いた = new Promise((r) => (ws.onopen = r));
-            const 変えた = fetch("http://127.0.0.1:8090/api/conversations/1", { method: "PUT", body: JSON.stringify({ model: "偽-考える" }) });
+            const 変えた = fetch("http://127.0.0.1:8090/api/conversations/1", { method: "PUT", headers: 見出し, body: JSON.stringify({ model: "偽-考える" }) });
             Promise.all([開いた, 変えた]).then(() => ws.send(JSON.stringify({ conversation: 1 })));
             ws.onmessage = (e) => { got.push(JSON.parse(e.data)); if (got.at(-1).done) ws.close(); };
             ws.onclose = () => {
@@ -204,6 +228,9 @@ jobs:
           # 調べ役に貧弱な 偽(1.5B)を指名すると、道具を使える大きな 偽-大 で調べ直す
           ./出力/ohanashi-ollama --ollama http://127.0.0.1:11435 --db 出力/帳.db --port 8092 --searxng http://127.0.0.1:11435/ --research-model 偽 > 出力/アプリ帳.log 2>&1 &
           B=http://127.0.0.1:8092
+          sh 道具/試しログイン.sh 8092 出力/アプリ帳.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           for i in $(seq 100); do grep -q '調べ終わりました' 出力/アプリ帳.log && break; sleep 0.2; done
           cat 出力/アプリ帳.log
           grep -F 'モデル帳: 偽 で調べた結果が貧弱なので、偽-大 で調べ直しています。' 出力/アプリ帳.log
@@ -238,6 +265,9 @@ jobs:
           GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11436 --db 出力/GitHub.db --port 8093 --github-api http://127.0.0.1:11436 --github-repos o/r,p/* > 出力/アプリ5.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8093/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8093 出力/アプリ5.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           B=http://127.0.0.1:8093
           grep -F 'GitHub: 試し としてつながりました。会話に足せるリポジトリ: o/r,p/*' 出力/アプリ5.log
           # 足すときの候補は、鍵で使えるリポジトリのうち --github-repos に入るもの
@@ -264,6 +294,9 @@ jobs:
           GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11436 --db 出力/GitHub2.db --port 8101 --github-api http://127.0.0.1:11436 > 出力/アプリ9.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8101/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8101 出力/アプリ9.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           grep -F 'GitHub: 試し としてつながりました。会話に足せるリポジトリ: 鍵で使えるものはどれでも' 出力/アプリ9.log
           curl -s http://127.0.0.1:8101/api/info | grep -F '"github":true,"githubRepos":[],"githubUser":"試し"'
           curl -s http://127.0.0.1:8101/api/github/repos | grep -xF '{"repos":["o/r","x/y","p/Tools"]}'
@@ -274,6 +307,9 @@ jobs:
           GITHUB_TOKEN=違う鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11436 --db 出力/GitHub.db --port 8098 --github-api http://127.0.0.1:11436 --github-repos o/r > 出力/アプリ6.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8098/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8098 出力/アプリ6.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           grep -F '注意: GitHub の鍵を確かめられませんでした(GitHub の鍵が違うか、期限が切れています(401): Bad credentials)。' 出力/アプリ6.log
           if grep -F '違う鍵' 出力/アプリ6.log; then exit 1; fi
           curl -s http://127.0.0.1:8098/api/info | grep -F '"github":true,"githubRepos":["o/r"],"githubUser":""'
@@ -285,6 +321,9 @@ jobs:
           GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11439 --db 出力/GitHub書.db --port 8099 --github-api http://127.0.0.1:11439 --github-repos o/r,p/* > 出力/アプリ7.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8099/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8099 出力/アプリ7.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           B=http://127.0.0.1:8099
           curl -s -X POST -d '{"model":"偽"}' $B/api/conversations > /dev/null
           # 読むだけの o/r には書かない(書く道具は、読み書きの p/tools のために渡している)
@@ -312,6 +351,9 @@ jobs:
           ./出力/偽Ollama 11435 > 出力/偽Ollama.log 2>&1 &
           ./出力/ohanashi-ollama --ollama http://127.0.0.1:11435 --db 出力/砂場.db --port 8092 --work 出力/作業 > 出力/アプリ3.log 2>&1 &
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8092/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8092 出力/アプリ3.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           B=http://127.0.0.1:8092
           grep -F '砂場: Docker' 出力/アプリ3.log
           curl -s $B/api/info | grep -F '"sandbox":true'
@@ -392,6 +434,9 @@ jobs:
           GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11440 --db 出力/GitHub作業.db --port 8100 --work 出力/作業G --sandbox-image python:3.12-slim --github-api http://127.0.0.1:11440 --github-git "file://$PWD/出力/裸" --github-repos o/r,o/empty > 出力/アプリ8.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8100/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8100 出力/アプリ8.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           B=http://127.0.0.1:8100
           話す() { curl -s -X POST -d "{\"role\":\"user\",\"content\":\"$1\"}" $B/api/conversations/1/messages > /dev/null; curl -s -X POST -d '{"conversation":1,"code":true,"github":true}' $B/api/chat; }
           curl -s -X POST -d '{"model":"偽"}' $B/api/conversations > /dev/null
@@ -505,6 +550,9 @@ jobs:
           ./起動.sh -- --ollama http://127.0.0.1:11438 --db 出力/起動.db --port 8094 > 出力/起動.log 2>&1 &
           S=$!
           for i in $(seq 300); do curl -s -o /dev/null http://127.0.0.1:8094/ && break; sleep 1; done
+          sh 道具/試しログイン.sh 8094 出力/起動.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           B=http://127.0.0.1:8094
           curl -s $B/api/info | tee 出力/情報1 | grep -F '"restart":true'
           grep -F '"revision":"'"$(git rev-parse --short HEAD)"'"' 出力/情報1
@@ -521,6 +569,9 @@ jobs:
           ./出力/ohanashi-ollama --ollama http://127.0.0.1:11438 --db 出力/起動.db --port 8097 > 出力/アプリ4.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8097/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8097 出力/アプリ4.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           curl -s http://127.0.0.1:8097/api/info | grep -F '"restart":false'
           curl -s -X POST http://127.0.0.1:8097/api/restart | grep -F '起動.sh から'
           kill $A $F
