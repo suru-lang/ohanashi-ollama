@@ -36,6 +36,8 @@ jobs:
         # @main は Go のモジュールのプロキシが少し前の main を覚えていることがあるので、GitHub から直接取る
         env:
           GOPROXY: direct
+          # 新しいコミットは sum.golang.org がまだ読めず 404 になることがあるので、suru-lang のものは照合しない
+          GONOSUMDB: github.com/suru-lang
         run: |
           go install github.com/suru-lang/suru/cmd/kumu@main
           go install github.com/suru-lang/suru/cmd/suruc@main
