@@ -285,15 +285,18 @@ The container is removed when the conversation is deleted (the work folder remai
 
 When files are created or changed in the work folder during an answer, links like "📄 報告.docx(24KB)" appear at the end of the answer. Clicking downloads them (PDFs and images open in the browser). Earlier files can also be downloaded from "📁 作業フォルダ" (work folder) in the ⚙ settings.
 
-#### Making Word and PDF documents
+#### Making Word, PDF, Excel and PowerPoint files
 
-If you build `ohanashi-sandbox`, a sandbox image that can make documents, the model is also given the tool `make_document`. Ask "今の話を Word の報告にまとめて" ("sum this up as a Word report") or "PDF にして" ("make it a PDF"), and the model writes the contents in Markdown and turns them into Word (docx) or PDF inside the sandbox. The resulting file can be downloaded from the link at the end of the answer.
+If you build `ohanashi-sandbox`, a sandbox image that can make documents, the model is also given the tool `make_document`. Ask "今の話を Word の報告にまとめて" ("sum this up as a Word report"), "PDF にして" ("make it a PDF"), "この表を Excel にして" ("make this table an Excel file") or "スライドにして" ("make it slides"), and the model writes the contents in Markdown and turns them into Word (docx), PDF, Excel (xlsx) or PowerPoint (pptx) inside the sandbox. The resulting file can be downloaded from the link at the end of the answer.
+
+- Excel: each Markdown table becomes a sheet, named after the heading before it. `1,200`, `5%` and `¥980` become numbers, and cells starting with "=" like `=SUM(B2:B4)` become formulas
+- PowerPoint: `#` is the title slide and each `##` is a slide (16:9), with bullet lists, text and code, plus one table or image
 
 ```sh
 docker build -t ohanashi-sandbox 砂場    # about 1GB; restart after building
 ```
 
-The image is `python:3.12-slim` (Debian bookworm) plus pandoc, WeasyPrint, python-docx, openpyxl, matplotlib and Japanese fonts (Noto CJK) ([砂場/Dockerfile](砂場/Dockerfile)). Started without `--sandbox-image`, it uses `ohanashi-sandbox` if present and says "砂場: ohanashi-sandbox で、Word・PDF の文書を作れます" ("sandbox: Word and PDF documents can be made with ohanashi-sandbox"). Otherwise it uses `python:3.12-slim` as before and doesn't give `make_document`. [起動.sh](起動.sh) rebuilds the image when `砂場/` changes (skipped without Docker). For elaborate documents with tables and charts, the model can also write python (python-docx, openpyxl, matplotlib) with `run`.
+The image is `python:3.12-slim` (Debian bookworm) plus pandoc, WeasyPrint, python-docx, openpyxl, python-pptx, matplotlib and Japanese fonts (Noto CJK) ([砂場/Dockerfile](砂場/Dockerfile)). Started without `--sandbox-image`, it uses `ohanashi-sandbox` if present and says "砂場: ohanashi-sandbox で、Word・PDF・Excel・PowerPoint を作れます" ("sandbox: Word, PDF, Excel and PowerPoint files can be made with ohanashi-sandbox"). Otherwise it uses `python:3.12-slim` as before and doesn't give `make_document`. [起動.sh](起動.sh) rebuilds the image when `砂場/` changes (skipped without Docker). For elaborate documents with tables and charts, the model can also write python (python-docx, openpyxl, python-pptx, matplotlib) with `run`. If you built the image before, build it again (`起動.sh` rebuilds it automatically).
 
 If the model writes "報告.docx を作成しました" ("created 報告.docx") without using a tool, it is asked once more to make it with the tool, and if that still fails, "⚠ ファイルはできていません" ("⚠ the file was not created") is shown.
 
@@ -372,6 +375,7 @@ node 道具/頁試験.js          # tests of turning PDF pages without text into
 node 道具/通知試験.js        # tests of the notification contents and tab-title marks when an answer finishes
 node 道具/文脈試験.js        # tests of the context-length meter (estimate, levels, choices)
 node 道具/声試験.js          # tests of making and splitting the text to read aloud
+python3 道具/文書試験.py     # tests of Excel and PowerPoint in the sandbox's 文書.py (needs pandoc, openpyxl and python-pptx)
 ```
 
 Instead of a real LLM, a fake Ollama returning fixed answers ([道具/偽Ollama.suru](道具/偽Ollama.suru)) lets you run and check everything.
@@ -403,7 +407,7 @@ The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:
 | [ウェブ道具.suru](ウェブ道具.suru) | The tools with which the model searches the web on its own (`web_search` and `web_fetch`): reading pages, taking the text out of HTML, refusing local addresses |
 | [砂場.suru](砂場.suru) | Creates the sandbox (a Docker container) and carries out the model's tool calls |
 | [作業ファイル.suru](作業ファイル.suru) | Lists files in the sandbox's work folder, finds what was created during an answer, and makes them downloadable from the page |
-| [砂場/](砂場/) | The document-capable sandbox image `ohanashi-sandbox` (`Dockerfile`, `文書.py` turning Markdown into docx and PDF, and `文書.css` for the PDF's look) |
+| [砂場/](砂場/) | The document-capable sandbox image `ohanashi-sandbox` (`Dockerfile`, `文書.py` turning Markdown into docx, PDF, xlsx and pptx, and `文書.css` for the PDF's look) |
 | [規則.suru](規則.suru) | Combines the rules attached to the conversation and the repository rule files in the work folder (`OHANASHI.md` and so on) into one instruction for the model |
 | [GitHub道具.suru](GitHub道具.suru) | The GitHub tools (reading repositories, trees, files and issues; writing issues and PRs) and permissions for the conversation's repositories |
 | [GitHub作業.suru](GitHub作業.suru) | Tools that clone into the sandbox's work folder and commit and push changes (git runs locally) |
@@ -628,12 +632,14 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 ### Making documents
 
 1. **Documents are made in the sandbox.** The server has no pandoc or the like; it writes the Markdown to `/work/.文書/元.md` in the container and converts it with `/opt/ohanashi/文書.py` in the container. It keeps the local machine clean and doesn't run what the model wrote locally.
-2. **One tool; the model only writes Markdown.** `make_document` (`format`: `pdf` or `docx`, `path`, `markdown`, `title`). Even a small model can make documents without writing python-docx code. If `path` is omitted, it is `出力/title.extension`. Paths outside `/work` and names starting with "." are refused. The result is "📄 出力/報告.pdf を作りました(3 ページ・48KB)" ("made 出力/報告.pdf (3 pages, 48KB)").
+2. **One tool; the model only writes Markdown.** `make_document` (`format`: `pdf`, `docx`, `xlsx` or `pptx`, `path`, `markdown`, `title`). Even a small model can make documents without writing python-docx code. If `path` is omitted, it is `出力/title.extension`. Paths outside `/work` and names starting with "." are refused. The result is "📄 出力/報告.pdf を作りました(3 ページ・48KB)" ("made 出力/報告.pdf (3 pages, 48KB)").
 3. **docx uses pandoc's defaults; PDF is pandoc → HTML → WeasyPrint.** Japanese fonts and CSS ([砂場/文書.css](砂場/文書.css): A4, table borders, page numbers) can be used. LaTeX and LibreOffice are large, so they aren't installed.
 4. **Whether an image can make documents is seen from the image's label.** `砂場/Dockerfile` has `LABEL ohanashi.documents="1"`, checked at startup with `docker image inspect`. With the label, `make_document` is passed, and the guide says "use make_document when asked for Word or PDF". Without `--sandbox-image`, `ohanashi-sandbox` is used if it exists.
 5. **Versions are pinned.** The base image is `python:3.12-slim-bookworm`, and the versions of pip packages (WeasyPrint 62.3 with the matching pydyf 0.11.0 and so on) are written. pandoc and fonts are Debian bookworm's.
 6. **If the model only writes that it made a file, it is asked again once.** If the answer contains "作成しました", "作りました" ("made"), "ダウンロード" ("download") and the like along with names like `.docx` or `.pdf`, but no file appeared in the work folder within that answer, it is asked to make it with the tool, as with GitHub pushes and PRs. If it still doesn't, "⚠ ファイルはできていません" ("no file was made") is shown. Files made in earlier answers (names in "📄 " lines) aren't warned about when written again.
 7. **Made files aren't attachments.** Being in the work folder is enough, so they aren't added to the conversation's attachments (images and PDFs given to the model to read). To have the model read one, download it and attach it with 📎.
+8. **Excel and PowerPoint from Markdown too.** Instead of adding tools, `xlsx` and `pptx` were added to `format`. The Markdown is read as pandoc's JSON tree; xlsx is made with openpyxl and pptx with python-pptx. Excel takes only the tables as sheets (refusing if there are none), and PowerPoint is split into slides at headings. Elaborate files are still made by writing python with `run`.
+9. **What looks like a number becomes a number.** In Excel, `1,200`, `-3.5`, `12%` and `¥980` become numbers (with thousands-separator, percent or yen formats), and cells starting with "=" become formulas. Numbers like `090-1234` and dates stay text.
 
 ### Notifications
 
@@ -747,7 +753,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 - Attachments: choose PDF pages that have text to turn into images too (pages with many figures)
 - Install models from the page (`/api/pull`), clean up unused models
 - Sandbox: confirm commands before running them, run the container as the local user
-- Documents: make Excel and PowerPoint too (`xlsx` and `pptx` in `make_document`'s `format`), match Word's look with `砂場/見本.docx`
+- Documents: match Word's look with `砂場/見本.docx`, choose a PowerPoint template (`.potx`), Excel charts
 - Trim long conversations to fit the model's context length (`num_ctx`)
 - Rewrite a question and remake from there
 - Model book: shorten Ollama's `keep_alive` when researching, record each model's strong languages, choose the researcher on the page

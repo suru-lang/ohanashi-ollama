@@ -1,7 +1,7 @@
-# ohanashi-sandbox: 砂場で文書(Word・PDF)を作れるイメージ
+# ohanashi-sandbox: 砂場で文書(Word・PDF・Excel・PowerPoint)を作れるイメージ
 #   docker build -t ohanashi-sandbox 砂場
-# python:3.12-slim(Debian bookworm)に、pandoc・WeasyPrint・python-docx・openpyxl・matplotlib と日本語のフォントを足します。
-# 道具 make_document は /opt/ohanashi/文書.py で Markdown を docx か PDF にします(README「文書を作る」)。
+# python:3.12-slim(Debian bookworm)に、pandoc・WeasyPrint・python-docx・openpyxl・python-pptx・matplotlib と日本語のフォントを足します。
+# 道具 make_document は /opt/ohanashi/文書.py で Markdown を docx・PDF・xlsx・pptx にします(README「文書を作る」)。
 FROM python:3.12-slim-bookworm
 
 # pandoc(Markdown → docx・HTML)、日本語のフォント、WeasyPrint が使う Pango
@@ -18,6 +18,7 @@ RUN pip install --no-cache-dir \
       weasyprint==62.3 \
       python-docx==1.1.2 \
       openpyxl==3.1.5 \
+      python-pptx==1.0.2 \
       matplotlib==3.9.2 \
       pydyf==0.11.0
 

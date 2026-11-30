@@ -1970,7 +1970,7 @@ x を 送出 に r で 総 から 巡完了する とは 以下の入出力手�
 
 文書促知文 とは 「⚠ モデルがファイルを作ったと書きましたが、作業フォルダにファイルができていないので、道具で作るように頼み直しています…」
 
-文書再依頼文 とは 「Your answer says that a file was made, but no file was created or changed in /work during this answer, so there is no file. Writing that a file was made does not make it. Make it now with a real tool call (make_document for a Word or PDF document, or write_file / run). Say that it is done only after a tool result says so. If it cannot be done, tell the user why instead.」
+文書再依頼文 とは 「Your answer says that a file was made, but no file was created or changed in /work during this answer, so there is no file. Writing that a file was made does not make it. Make it now with a real tool call (make_document for a Word, PDF, Excel or PowerPoint file, or write_file / run). Say that it is done only after a tool result says so. If it cannot be done, tell the user why instead.」
 
 文書未了注意 とは 「 ⚠ ファイルはできていません。答えに書いてあるファイルは、この答えの中で作業フォルダに作られていません。」
 
@@ -2633,8 +2633,8 @@ s を 砂場案内する とは 以下の入出力手順です
 
 設定 を 文書案内する は 数 を 返す 入出力動作
 s を 文書案内する とは
-  もし s の 文書可 ならば （「砂場: 」 + s の 砂像 + 「 で、Word・PDF の文書を作れます(道具 make_document)。」） を 表示する
-  そうでなければ （「砂場: 文書(Word・PDF)を作るには、docker build -t 」 + 文書砂像 + 「 砂場 をしてから起動し直してください。」） を 表示する
+  もし s の 文書可 ならば （「砂場: 」 + s の 砂像 + 「 で、Word・PDF・Excel・PowerPoint を作れます(道具 make_document)。」） を 表示する
+  そうでなければ （「砂場: 文書(Word・PDF・Excel・PowerPoint)を作るには、docker build -t 」 + 文書砂像 + 「 砂場 をしてから起動し直してください。」） を 表示する
 
 # --sandbox-image がなければ、ohanashi-sandbox(文書を作れるイメージ)が手元にあればそれを、なければ python:3.12-slim を使う。
 # イメージに文書を作れる印があるかも、ここで見る
