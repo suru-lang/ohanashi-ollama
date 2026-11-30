@@ -18,6 +18,11 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
+      # Git for Windows の既定(core.autocrlf=true)だと、kumu が取ってくる依存が CRLF になり、組.lock と合わない
+      # (suru-lang/suru#274 で kumu が自分で LF にする。入った kumu が出たら消せる)
+      - name: 改行を変えずに取り出す
+        shell: pwsh
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
