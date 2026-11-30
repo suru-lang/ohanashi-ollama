@@ -565,6 +565,7 @@ jobs:
         # --searxng も OLLAMA_API_KEY もなく、Docker があれば、ohanashi-searxng を作って http://127.0.0.1:8888 を使う。JSON で答えることを確かめる
         if: runner.os == 'Linux'
         run: |
+          mkdir -p 出力/探
           ./出力/ohanashi-ollama --ollama http://127.0.0.1:9 --db 出力/探/会話.db --port 8096 --no-research > 出力/アプリ探.log 2>&1 &
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8096/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8096 出力/アプリ探.log
