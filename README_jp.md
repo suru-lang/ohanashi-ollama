@@ -232,6 +232,18 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 - 🎤 は、localhost か https で開いたときだけ使えます。ほかの機械からは「ほかの機械から https で開く(Tailscale Serve)」を見てください
 - **Chrome や Edge の声の入力は、音をブラウザの会社(Google・Microsoft)のサーバーに送って文字にします。** 声を手元から出したくないときは 🎤 を使わないでください(Safari は端末の中で文字にできることがあります)。読み上げは、端末の声で行います
 
+### クラウドの API を使う
+
+⚙ の「☁ クラウドの API」には、OpenAI 互換の API(OpenAI・OpenRouter・Groq・Together など、`/chat/completions` で答えるもの)を置けます。はじめは何もなく、置かなければ、これまでどおり手元の Ollama だけで動きます。
+
+1. 管理する人が、⚙ →「☁ クラウドの API」で名前(例: `OpenAI`)と URL(例: `https://api.openai.com/v1`)と API の鍵を書き、要るなら出すモデルの名前(空白か「、」で区切る)を書いて「足す」を押します。足すと「試す」と同じように、つないで、使えるモデルを並べます(モデルの名前を書かなければ、`GET /models` の全部です)
+2. モデルの選択肢に `☁名前/モデル`(例: `☁OpenAI/gpt-4o-mini`)が出ます。選ぶと、その会話の発言は、その提供元の API へ送られます
+
+- **☁ のモデルを選んだ会話は、中身(指示・決まり・記憶・添えた画像や文書・道具の結果も)が、この機械の外の提供元へ送られます。** モデルを選んだとき、入力欄の上にそう知らせます
+- 鍵は管理する人が置き、みんなで使います(どの人も、どの ☁ のモデルでも選べます)。鍵は画面にも API にも返しません
+- 考え(`reasoning_content`)・道具の呼び出し・画像は、OpenAI 互換の形で送り、受けます。会話の温度は渡しますが、文脈の長さ(`num_ctx`)は渡しません
+- 使ったトークンの数は、提供元が `usage` を返せば、答えの下に出ます
+
 ### ウェブで調べる
 
 ウェブ検索には、自分で動かす [SearXNG](https://docs.searxng.org/) か、[Ollama の web 検索 API](https://docs.ollama.com/capabilities/web-search) を使います。両方あれば SearXNG を使います。どちらもないと「🌐 ウェブ」のボタンは押せません。
@@ -391,6 +403,8 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 
 偽の MCP サーバー([道具/偽MCP.suru](道具/偽MCP.suru)、`suru 道具/偽MCP.suru` で http://localhost:11446)は、`/mcp` で JSON、`/sse` で SSE で答え、`/secure` ではトークン `試し鍵` を求めます。道具は `echo`(読むだけ)・`add_note`(変える)・`broken`(いつも失敗)です。偽の Ollama は、`mcp1_echo` を渡されて「MCP で」を受けると `mcp1_echo` を、`mcp1_add_note` を渡されて「MCP でメモ」を受けると `mcp1_add_note` を呼びます。
 
+偽の OpenAI 互換の API([道具/偽OpenAI.suru](道具/偽OpenAI.suru)、`suru 道具/偽OpenAI.suru` で http://localhost:11447/v1)は、鍵 `雲鍵` を求め、`/v1/models` で `gpt-偽` と `org/偽-2` を返します。`/v1/chat/completions` は SSE で、考え「考え中」と「おうむ返し: 」+ 最後の問いを流し(画像・指示・温度があれば「 [画像あり]」「 [指示: …]」「 [温度 …]」を付けます)、道具を渡されて「道具で」を受けると `echo` を2つの切れ端で呼び、「失敗して」には誤りを返します。
+
 ## 作り
 
 | ファイル | 中身 |
@@ -401,6 +415,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [書出.suru](書出.suru) | 会話とスレッドを Markdown・JSON に書き出す |
 | [記憶.suru](記憶.suru) | 会話をまたぐ記憶をしまい、指示に足す文と、道具 `remember`・`forget` にする |
 | [MCP.suru](MCP.suru) | MCP のクライアント(Streamable HTTP): サーバーをしまう、つなぐ、道具を並べて呼ぶ、モデルに渡す道具にする |
+| [雲.suru](雲.suru) | クラウドの API(OpenAI 互換): 提供元をしまう、モデルを並べる、Ollama のライブラリの依頼を `/chat/completions` に送り、流れる答えを Ollama の通知にする |
 | [資料.suru](資料.suru) | 資料の集まり: 文の切り分け、埋め込みをしまう、コサイン類似度で探す、道具 `search_documents` |
 | [詰替.suru](詰替.suru) | 会話帳の会話と発言を、Ollama のライブラリの発言と依頼にする。送る量(トークン)を見積もる |
 | [ウェブ検索.suru](ウェブ検索.suru) | SearXNG か Ollama の web 検索 API で調べて、モデルに渡す指示と出典にする |
@@ -413,7 +428,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [GitHub作業.suru](GitHub作業.suru) | 砂場の作業フォルダに clone し、変えたものを commit して push する道具(git は手元で動かす) |
 | [設定.suru](設定.suru) | 起動の引数と `OLLAMA_HOST`・`OLLAMA_API_KEY`・`SEARXNG_URL`・`GITHUB_TOKEN` |
 | [起動.sh](起動.sh) | 作って動かし、画面から頼まれたときや新しいコミットがあるときに更新して動かし直す |
-| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
+| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`雲.js` はクラウドの API の提供元を扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | PDF の文を取り出す [pdf.js](https://github.com/mozilla/pdf.js)(pdfjs-dist 4.10.38 の `legacy/build/pdf.min.mjs`・`pdf.worker.min.mjs` と `cmaps/`。Apache-2.0、[LICENSE](画面/外/pdfjs/LICENSE)) |
 
 依存は [suru-lang/http](https://github.com/suru-lang/http)(HTTP・WebSocket・HTTP と HTTPS のクライアント)と [suru-lang/sqlite](https://github.com/suru-lang/sqlite) と [suru-lang/github](https://github.com/suru-lang/github)(GitHub の API)と [suru-lang/ollama](https://github.com/suru-lang/ollama)(Ollama の API)です。
@@ -434,7 +449,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `GET /api/github/repos` | 会話に足すリポジトリの候補(鍵で使えるもの。`--github-repos` があればそれに入るものだけ) `{"repos":[…]}` |
 | `GET /api/info` | Ollama の場所と版、ウェブ検索と砂場を使えるか `{"ollama":…,"version":…,"web":真偽,"sandbox":真偽,"documents":真偽(砂場で文書を作れるか),"github":真偽,"githubRepos":[…],"githubUser":…}` |
 | `GET /api/status` | Ollama が答えるかと、今メモリに読み込んであるモデル(Ollama の `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":バイト,"vram":GPU に載せたバイト,"expires":…}, …]}` か `{"ok":false,"error":…}`(いつも 200)。画面が答えを待つ間に聞きます |
-| `GET /api/models` | 入っているモデルの名前と、モデル帳とおすすめ `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":バイト,"family":…,"params":10億の数,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…}かnull,"notes":…,"researcher":…,"researched":時刻,"failed":真偽,"manual":真偽},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
+| `GET /api/models` | 入っているモデルの名前と、モデル帳とおすすめ `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":バイト,"family":…,"params":10億の数,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…}かnull,"notes":…,"researcher":…,"researched":時刻,"failed":真偽,"manual":真偽},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}`。☁ の提供元のモデルも `models` に足し、`catalog` では `"cloud":提供元の名前` が付く |
 | `PUT /api/models` | モデル帳を手で直す `{"name":…,"summary":…,"scores":{…},"notes":…}`(`"manual":false` なら手直しをやめて、次に調べ直す) |
 | `POST /api/models/research` | 調べ直す `{"name":…(省くと全部),"researcher":…(省くと選ぶ)}`。様子は `/api/info` の `"catalog":{"state":…,"done":…,"total":…,"researcher":…,"message":…}` |
 | `GET /api/conversations` | 会話の一覧(新しく話した順。`"threads"` はスレッドの数) |
@@ -453,6 +468,9 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `PUT・DELETE /api/mcp/番号` | サーバーを直す(本文にある項目だけ)・消す(管理する人だけ。一覧を返す) |
 | `POST /api/mcp/番号/test` | サーバーにつないで、モデルに渡す道具 `{"tools":[{"name":…,"description":…}, …]}` を返す(管理する人だけ。つながらなければ 502) |
 | `GET・PUT /api/conversations/番号/mcp` | 会話で使う MCP サーバー(一覧の形)・選び直す `{"servers":[番号, …]}` |
+| `GET・POST /api/providers` | ☁ クラウドの API の提供元の一覧 `[{"id":…,"name":…,"url":…,"token":鍵があるか,"models":[…]}, …]`(鍵そのものは返さない)・足す `{"name":…,"url":…,"token":…,"models":[…]}`(足すのは管理する人だけ。名前に `/` と `☁` は使えない。一覧を返す) |
+| `PUT・DELETE /api/providers/番号` | 提供元を直す(本文にある項目だけ)・消す(管理する人だけ。一覧を返す) |
+| `POST /api/providers/番号/test` | 提供元につないで、使えるモデル `{"models":["☁名前/モデル", …]}` を返す(管理する人だけ。つながらなければ 502) |
 | `GET・PUT・DELETE /api/rules/番号` | 決まりの中身 `{"id":…,"name":…,"content":…,"default":真偽,"scene":…}` を読む・変える(本文にある項目だけ)・消す(付けている会話から外れる) |
 | `GET /api/conversations/番号/files` | 砂場の作業フォルダ(`作業/会話の番号`)のファイルの一覧 `{"files":[{"path":…,"size":…,"modified":…,"dir":真偽}, …],"truncated":真偽}`(`.git` は除き、clone したリポジトリはフォルダの名前だけ。500 まで) |
 | `GET /api/conversations/番号/files/道` | 作業フォルダのファイル(`Content-Disposition: attachment`。PDF と画像は `?view=1` で `inline`) |
@@ -745,6 +763,16 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 3. **声は入力欄に書くだけで、送らない。** 聞き違いを直してから送れるようにです。
 4. **読み上げは短く区切って渡す。** 長い文を一度に渡すと途中で止まるブラウザがあるので、文の切れ目で 200 字までにまとめて、順に読ませます。
 
+### 雲
+
+1. **はじめは使わない。** クラウドの API は、管理する人が提供元を足したときだけ使います。おはなしは手元で動くことが前提なので、足すまでは何も外へ出ません。
+2. **提供元は管理する人が足す。** 提供元は、みんなのデータベースにしまい、足す・直す・消すのは管理する人だけです。鍵は画面にも API にも返しません。MCP サーバーと同じ考え方です。
+3. **モデルの名前に ☁ と提供元を入れる。** `☁提供元/モデル` の形で、会話のモデルの欄にそのまましまいます。モデルの名前には `/` が入ることがある(`org/model`)ので、提供元の名前には `/` を使えなくし、はじめの `/` で分けます。
+4. **Ollama のライブラリの依頼をそのまま使う。** 会話を依頼にするところ([詰替.suru](詰替.suru))は変えず、`/chat/completions` の形にするところと、流れる答え(SSE)を Ollama の通知にするところだけを [雲.suru](雲.suru) に書きました。道具の呼び出しの番号(`call_1` など)は、こちらで振ります。
+5. **渡す設定は温度だけ。** `num_ctx` などの Ollama の設定は渡しません。文脈の長さの目盛りは、☁ のモデルでも Ollama の既定の長さで見積もります。
+6. **能力は、道具と画像を使えるとみなす。** OpenAI 互換の API には `/api/show` のような能力の一覧がないので、☁ のモデルは、いつも道具と画像を使えるものとして扱います。使えないモデルでは、提供元の誤りがそのまま出ます。モデル帳でも調べません。
+7. **Ollama の OpenAI 互換の道は使わない。** 手元の Ollama には、これまでどおりライブラリ([suru-lang/ollama](https://github.com/suru-lang/ollama))の `/api/chat` で話します。
+
 ## 今後の候補
 
 - 画面のファイルを実行ファイルに入れて、どのフォルダからでも起動できるようにする
@@ -761,6 +789,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 - 資料: 言葉の検索(SQLite FTS5)と混ぜる、スキャンしたページを OCR で読む、大きな集まりのためのベクトルの索引
 - MCP: stdio のサーバーを砂場で動かす、変える道具を使う前に確かめる、サーバーのリソースとプロンプトも使う
 - 声: 手元の音声モデル(whisper)で声を文字にして、声を外へ出さない。読む声と速さを選ぶ
+- クラウド: 提供元ごとの文脈の長さと能力を書けるようにする、使ったトークンを人ごとに数える、Anthropic などの OpenAI 互換でない API
 - ログイン: Tailscale Serve の身元(`Tailscale-User-Login`)で合言葉を省く、管理する人を増やす、人ごとの GitHub の鍵
 
 ## ライセンス

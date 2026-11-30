@@ -157,6 +157,7 @@ function モデル欄表示() {
   const r = 今 ? null : おすすめモデル();
   モデル欄.title = r ? `${今のモード()}のおすすめ: ${r.reason}` : "モデル";
   if (typeof 添付欄表示 === "function") 添付欄表示();
+  if (typeof 雲知らせ表示 === "function") 雲知らせ表示(選ぶ);
 }
 
 function 画像を読めない(名) { return 見えないモデル群.has(名); }
@@ -168,6 +169,7 @@ async function モデルを変える(名) {
   モデル欄.title = "モデル";
   保存する("モデル", 名);
   添付欄表示();
+  if (typeof 雲知らせ表示 === "function") 雲知らせ表示(名);
   if (今) 今 = await API(`conversations/${今.id}`, "PUT", { model: 名 });
   文脈読込();
   const 前の画像 = 筋 && 筋.messages.some((m) => (m.attachments || []).some((a) => a.kind === "image"));
@@ -822,6 +824,7 @@ function 設定欄表示() {
   決まり一覧表示();
   if (typeof 資料欄表示 === "function") 資料欄表示();
   if (typeof MCP欄表示 === "function") MCP欄表示();
+  if (typeof 雲欄表示 === "function") 雲欄表示();
 }
 
 // 会話(「開いているスレッドだけ」なら開いているスレッド)を書き出す。サーバーが attachment で返すので、画面はそのまま
@@ -1628,6 +1631,10 @@ function 帳行(m) {
   const 事実 = [m.params ? `${m.params}B` : "", 大きさ文(m.size), m.quantization, m.context ? `文脈 ${m.context}` : ""].filter(Boolean).join(" · ");
   const 細 = Object.assign(document.createElement("span"), { className: "淡 小字", textContent: `${印} ${事実}` });
   頭.append(名, 細);
+  if (m.cloud) { // ☁ のモデルは帳にしまわないので、直す・調べるはない
+    行.append(頭, Object.assign(document.createElement("div"), { className: "淡 小字", textContent: `☁ ${m.cloud} の API のモデル(この機械の外で動きます)` }));
+    return 行;
+  }
   const 直 = Object.assign(document.createElement("button"), { type: "button", className: "小", textContent: "直す" });
   直.addEventListener("click", () => { 直すモデル = m.name; 帳表示(); });
   頭.append(直);
