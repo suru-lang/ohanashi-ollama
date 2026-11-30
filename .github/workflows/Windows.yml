@@ -55,6 +55,9 @@ jobs:
           OLLAMA_API_KEY=試し鍵 ./出力/ohanashi-ollama.exe --ollama http://127.0.0.1:11435 --db 出力/試し.db --port 8090 --web-search http://127.0.0.1:11435/api/web_search --no-research > 出力/アプリ.log 2>&1 &
           for i in $(seq 100); do curl -s -o /dev/null http://127.0.0.1:8090/ && break; sleep 0.2; done
           cat 出力/アプリ.log
+          # 砂場の機(docker・podman)は cmd.exe を通して引数で動かす。答えが読めれば版、なければ理由が出る(前は道が読めなかった)
+          grep -E '^砂場: (Docker|Podman) |^砂場は使えません\((Docker|Podman) を使えませんでした' 出力/アプリ.log
+          ! grep -F 'cannot find the path' 出力/アプリ.log
           sh 道具/試しログイン.sh 8090 出力/アプリ.log
           B=http://127.0.0.1:8090
           J=出力/クッキー8090

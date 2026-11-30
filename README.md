@@ -17,7 +17,7 @@ A web app for chatting in the browser with LLMs from [Ollama](https://ollama.com
 - Keep "📜 決まり" (rules) you want the model to follow, such as "rules for writing code", under names, and attach them to conversations under ⚙ (any number). Rules are read for every answer, so editing one affects every conversation it is attached to. You can also choose rules attached to new conversations from the start. For answers using the sandbox or GitHub, the `OHANASHI.md` (or else `AGENTS.md` or `CLAUDE.md`) of repositories in the work folder is read as rules too
 - "🗂 記憶" (memory): things the model should read in every conversation, such as your preferences and environment. Models that can use tools remember on their own as you talk (`remember`) and forget on request (`forget`). Under ⚙ you can view, add, edit, delete, or turn it off
 - The in-progress thoughts of thinking models (qwen3, deepseek-r1 and so on) and the traces of sandbox and GitHub tool use are shown folded under "途中経過" (progress) (click to open)
-- With "💻 砂場" on, the model writes and runs code in a Docker container and checks the results before answering (needs Docker and a model that can use tools). Per conversation, the container can also be allowed to reach the internet for pip and apt
+- With "💻 砂場" on, the model writes and runs code in a Docker or Podman container and checks the results before answering (needs Docker or Podman and a model that can use tools). Per conversation, the container can also be allowed to reach the internet for pip and apt
 - "作り直す" (regenerate) the last answer, or "もう一度" (retry) after a failure
 - Shows answer speed (tokens per second)
 - With "🌐 ウェブ" on, it searches the web before answering, with sources at the end of the answer (needs a self-hosted SearXNG or an Ollama API key)
@@ -62,8 +62,9 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--db FILE` | The SQLite file storing conversations | `ohanashi.db` |
 | `--screen FOLDER` | The folder of page files | `画面` |
 | `--searxng URL` | SearXNG used for web search | The environment variable `SEARXNG_URL`, or else not used |
-| `--sandbox-image IMAGE` | The sandbox container's image | `ohanashi-sandbox` (if present locally; otherwise `python:3.12-slim`) |
+| `--sandbox-image IMAGE` | The sandbox container's image | `ohanashi-sandbox` (if built locally; otherwise `ghcr.io/suru-lang/ohanashi-sandbox:latest`) |
 | `--sandbox-network NETWORK` | The `--network` of the sandbox container | `none` (no outside access) |
+| `--container-engine docker\|podman` | The command that runs the sandbox containers (a path also works) | `docker` if it answers, otherwise `podman` |
 | `--work FOLDER` | The parent of work folders shared with the sandbox | `作業` |
 | `--web-search URL` | The web search API | `https://ollama.com/api/web_search` |
 | `--control FOLDER` | The folder for talking with 起動.sh (起動.sh adds it) | None (can't restart from the page) |
@@ -281,14 +282,14 @@ The search words (the last question) are sent from SearXNG to search services, o
 
 ### Running code in the sandbox
 
-With [Docker](https://www.docker.com/products/docker-desktop/) running, you can press "💻 砂場" next to the input. Sending with it on gives the model two tools.
+With [Docker](https://www.docker.com/products/docker-desktop/) or [Podman](https://podman.io/) running, you can press "💻 砂場" next to the input. Docker is used if it answers, otherwise Podman (on Windows and macOS, a stopped Podman machine is started when the app starts). Sending with it on gives the model two tools.
 
 - `run`: runs a shell command (up to 120 seconds each)
 - `write_file`: writes a file
 
 When the model calls a tool, it is carried out inside the conversation's container (`ohanashi-PORT-CONVERSATION_NUMBER`), and the result is returned to the model to continue answering (up to 30 times per answer). Written files and command output appear in the answer as they are. The container's `/work` is the same folder as the local `作業/CONVERSATION_NUMBER`, so you can open the resulting files locally.
 
-Use it with tool-capable models (qwen3 and so on). The first use pulls the image, so `docker pull python:3.12-slim` beforehand saves waiting. The container initially has no outside network, so `pip install` and `apt-get install` don't work. For conversations that need them, check "💻 砂場からインターネットにつなぐ" ("connect the sandbox to the internet") in the ⚙ settings. The next time the sandbox is used, the container is recreated with `--network bridge` (files in the work folder remain, but anything installed before is gone). To connect in every conversation, start with `--sandbox-network bridge`. For other languages, change the image, as in `--sandbox-image node:22`.
+Use it with tool-capable models (qwen3 and so on). The first use pulls the image (about 1GB for the default one; the answer shows "砂場のイメージ … を取ってきています" ("pulling the sandbox image")), so `docker pull ghcr.io/suru-lang/ohanashi-sandbox:latest` (or `podman pull …`) beforehand saves waiting. The container initially has no outside network, so `pip install` and `apt-get install` don't work. For conversations that need them, check "💻 砂場からインターネットにつなぐ" ("connect the sandbox to the internet") in the ⚙ settings. The next time the sandbox is used, the container is recreated with `--network bridge` (files in the work folder remain, but anything installed before is gone). To connect in every conversation, start with `--sandbox-network bridge`. For other languages, change the image, as in `--sandbox-image node:22`.
 
 The container is removed when the conversation is deleted (the work folder remains). Commands the model runs are carried out without confirmation, so don't put important files in the work folder.
 
@@ -296,16 +297,18 @@ When files are created or changed in the work folder during an answer, links lik
 
 #### Making Word, PDF, Excel and PowerPoint files
 
-If you build `ohanashi-sandbox`, a sandbox image that can make documents, the model is also given the tool `make_document`. Ask "今の話を Word の報告にまとめて" ("sum this up as a Word report"), "PDF にして" ("make it a PDF"), "この表を Excel にして" ("make this table an Excel file") or "スライドにして" ("make it slides"), and the model writes the contents in Markdown and turns them into Word (docx), PDF, Excel (xlsx) or PowerPoint (pptx) inside the sandbox. The resulting file can be downloaded from the link at the end of the answer.
+The default sandbox image can make documents, so the model is also given the tool `make_document`. Ask "今の話を Word の報告にまとめて" ("sum this up as a Word report"), "PDF にして" ("make it a PDF"), "この表を Excel にして" ("make this table an Excel file") or "スライドにして" ("make it slides"), and the model writes the contents in Markdown and turns them into Word (docx), PDF, Excel (xlsx) or PowerPoint (pptx) inside the sandbox. The resulting file can be downloaded from the link at the end of the answer.
 
 - Excel: each Markdown table becomes a sheet, named after the heading before it. `1,200`, `5%` and `¥980` become numbers, and cells starting with "=" like `=SUM(B2:B4)` become formulas
 - PowerPoint: `#` is the title slide and each `##` is a slide (16:9), with bullet lists, text and code, plus one table or image
+
+To build the image yourself (when changing `砂場/`):
 
 ```sh
 docker build -t ohanashi-sandbox 砂場    # about 1GB; restart after building
 ```
 
-The image is `python:3.12-slim` (Debian bookworm) plus pandoc, WeasyPrint, python-docx, openpyxl, python-pptx, matplotlib and Japanese fonts (Noto CJK) ([砂場/Dockerfile](砂場/Dockerfile)). Started without `--sandbox-image`, it uses `ohanashi-sandbox` if present and says "砂場: ohanashi-sandbox で、Word・PDF・Excel・PowerPoint を作れます" ("sandbox: Word, PDF, Excel and PowerPoint files can be made with ohanashi-sandbox"). Otherwise it uses `python:3.12-slim` as before and doesn't give `make_document`. [起動.sh](起動.sh) rebuilds the image when `砂場/` changes (skipped without Docker). For elaborate documents with tables and charts, the model can also write python (python-docx, openpyxl, python-pptx, matplotlib) with `run`. If you built the image before, build it again (`起動.sh` rebuilds it automatically).
+The image is `python:3.12-slim` (Debian bookworm) plus pandoc, WeasyPrint, python-docx, openpyxl, python-pptx, matplotlib and Japanese fonts (Noto CJK) ([砂場/Dockerfile](砂場/Dockerfile)). Started without `--sandbox-image`, it uses `ohanashi-sandbox` if built locally, otherwise the published `ghcr.io/suru-lang/ohanashi-sandbox:latest` (the [砂場 workflow](.github/workflows/砂場.yml) pushes it from main), and says "砂場: … で、Word・PDF・Excel・PowerPoint を作れます" ("sandbox: Word, PDF, Excel and PowerPoint files can be made with …"). With an image without the label, like `--sandbox-image python:3.12-slim`, `make_document` isn't given. [起動.sh](起動.sh) rebuilds the image when `砂場/` changes (skipped without Docker). For elaborate documents with tables and charts, the model can also write python (python-docx, openpyxl, python-pptx, matplotlib) with `run`. If you built the image before, build it again (`起動.sh` rebuilds it automatically).
 
 If the model writes "報告.docx を作成しました" ("created 報告.docx") without using a tool, it is asked once more to make it with the tool, and if that still fails, "⚠ ファイルはできていません" ("⚠ the file was not created") is shown.
 
@@ -414,7 +417,7 @@ The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library, and estimates the amount (tokens) sent |
 | [ウェブ検索.suru](ウェブ検索.suru) | Searches with SearXNG or Ollama's web search API and makes instructions and sources for the model |
 | [ウェブ道具.suru](ウェブ道具.suru) | The tools with which the model searches the web on its own (`web_search` and `web_fetch`): reading pages, taking the text out of HTML, refusing local addresses |
-| [砂場.suru](砂場.suru) | Creates the sandbox (a Docker container) and carries out the model's tool calls |
+| [砂場.suru](砂場.suru) | Creates the sandbox (a Docker or Podman container) and carries out the model's tool calls |
 | [作業ファイル.suru](作業ファイル.suru) | Lists files in the sandbox's work folder, finds what was created during an answer, and makes them downloadable from the page |
 | [砂場/](砂場/) | The document-capable sandbox image `ohanashi-sandbox` (`Dockerfile`, `文書.py` turning Markdown into docx, PDF, xlsx and pptx, and `文書.css` for the PDF's look) |
 | [規則.suru](規則.suru) | Combines the rules attached to the conversation and the repository rule files in the work folder (`OHANASHI.md` and so on) into one instruction for the model |
@@ -537,6 +540,13 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 6. **Commands run with 「プロセス」.** It uses `命令出力取得する`, `命令変換する` and `命令実行する` of the standard 「プロセス」, and the output includes standard error (`(命令) 2>&1`). Before, 「プロセス」 and 「ファイル」 (loaded by the http library) declared C's `fread` with different types and couldn't be loaded together, so commands ran with `system` and a temporary file in `/tmp`. Suru 0.7.0 fixed that (suru-lang/suru#120), so it now uses 「プロセス」. Output is read through popen, so no temporary file is needed, and two requests can no longer use a temporary file of the same name at the same time.
 7. **The network is chosen per conversation.** If the conversation's `network` is true, the container is made with `bridge`; if false, with the value of `--sandbox-network` (default `none`). Even if the container is running, it is remade if the network seen by `docker inspect` differs. When the conversation table has no `網` column (made by an earlier version), it is added with `ALTER TABLE` at startup.
 
+### Docker and Podman
+
+1. **Podman works the same as Docker.** Podman is free for any company and needs no daemon, and on Windows it runs on WSL2 (Hyper-V on PCs where WSL is blocked). Its CLI takes the same options (`run -d --network --memory -v`, `exec -i`, `inspect -f`, `rm -f`), so only the command name changes. The version is read with `docker version --format {{.Server.Version}}` or `podman info --format {{.Version.Version}}`.
+2. **It is chosen at startup.** `--container-engine` if given. Otherwise `docker` if it answers, then `podman` (on Windows also `%ProgramFiles%\RedHat\Podman\podman.exe`, for before it is on PATH). If Podman doesn't answer on Windows or macOS, `podman machine start` is run (`podman machine init` first if there is no machine).
+3. **The engine runs without a shell, from a list of arguments.** Each argument is quoted for the OS's shell (`'…'` for sh, `"…"` for cmd.exe only when needed), so the same code works on Windows. Commands, paths and titles written by the model aren't put on the command line; they go through standard input (`c=$(cat); exec sh -c "$c"` inside the container), because cmd.exe expands `%…%` even inside quotes. The work folder is made in the app and mounted by its absolute path (`C:\Users\…\作業\1:/work` on Windows).
+4. **The document image is published.** The 砂場 workflow pushes the image to `ghcr.io/suru-lang/ohanashi-sandbox` on main (`:latest` and the tree hash of `砂場/`), so users don't need to build 1GB locally. The engine pulls it on first use, and the page says so first.
+
 ### 起動.sh
 
 1. **Restarting is done by a shell script.** A する app can't rebuild itself, so the outside `起動.sh` does `git pull`, `kumu 作る` and rerunning. It runs with `sh` on macOS and Linux.
@@ -644,7 +654,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 1. **Documents are made in the sandbox.** The server has no pandoc or the like; it writes the Markdown to `/work/.文書/元.md` in the container and converts it with `/opt/ohanashi/文書.py` in the container. It keeps the local machine clean and doesn't run what the model wrote locally.
 2. **One tool; the model only writes Markdown.** `make_document` (`format`: `pdf`, `docx`, `xlsx` or `pptx`, `path`, `markdown`, `title`). Even a small model can make documents without writing python-docx code. If `path` is omitted, it is `出力/title.extension`. Paths outside `/work` and names starting with "." are refused. The result is "📄 出力/報告.pdf を作りました(3 ページ・48KB)" ("made 出力/報告.pdf (3 pages, 48KB)").
 3. **docx uses pandoc's defaults; PDF is pandoc → HTML → WeasyPrint.** Japanese fonts and CSS ([砂場/文書.css](砂場/文書.css): A4, table borders, page numbers) can be used. LaTeX and LibreOffice are large, so they aren't installed.
-4. **Whether an image can make documents is seen from the image's label.** `砂場/Dockerfile` has `LABEL ohanashi.documents="1"`, checked at startup with `docker image inspect`. With the label, `make_document` is passed, and the guide says "use make_document when asked for Word or PDF". Without `--sandbox-image`, `ohanashi-sandbox` is used if it exists.
+4. **Whether an image can make documents is seen from the image's label.** `砂場/Dockerfile` has `LABEL ohanashi.documents="1"`, checked at startup with `docker image inspect`. With the label, `make_document` is passed, and the guide says "use make_document when asked for Word or PDF". Without `--sandbox-image`, `ohanashi-sandbox` is used if it exists, otherwise the published image, which counts as able to make documents even before it is pulled.
 5. **Versions are pinned.** The base image is `python:3.12-slim-bookworm`, and the versions of pip packages (WeasyPrint 62.3 with the matching pydyf 0.11.0 and so on) are written. pandoc and fonts are Debian bookworm's.
 6. **If the model only writes that it made a file, it is asked again once.** If the answer contains "作成しました", "作りました" ("made"), "ダウンロード" ("download") and the like along with names like `.docx` or `.pdf`, but no file appeared in the work folder within that answer, it is asked to make it with the tool, as with GitHub pushes and PRs. If it still doesn't, "⚠ ファイルはできていません" ("no file was made") is shown. Files made in earlier answers (names in "📄 " lines) aren't warned about when written again.
 7. **Made files aren't attachments.** Being in the work folder is enough, so they aren't added to the conversation's attachments (images and PDFs given to the model to read). To have the model read one, download it and attach it with 📎.

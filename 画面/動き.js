@@ -4,7 +4,7 @@
 // ({"content"}・{"thinking"}・{"stats"}・{"error"})が届き、最後に {"done":true} が届きます。
 // {"web":true} も送ると、サーバーが先にウェブで調べて {"sources":[…]}(できなければ {"notice":…})を送ります。
 // 出典は答えの終わりに Markdown の番号付きの一覧として足して、答えといっしょに保存します。
-// {"code":true} も送ると、モデルが砂場(Docker のコンテナ)でコマンドを動かします。動かす前に {"running":…}、
+// {"code":true} も送ると、モデルが砂場(Docker か Podman のコンテナ)でコマンドを動かします。動かす前に {"running":…}、
 // 動かした後に {"tool":…} が届くので、コマンドと出力を答えの中に Markdown のコードの塊として足します。
 // 答えの中で作業フォルダにファイルができると、終わりに {"files":[{"path":…,"size":…}]} が届くので、落とせるリンクの「📄 」の行を足します。
 // {"github":true} も送ると、モデルが会話のリポジトリ(⚙ で足す。Read か Write)を GitHub から読みます。
@@ -1728,7 +1728,7 @@ $("帳調べ直す").addEventListener("click", () => 帳調べ直す(""));
     $("接続先").textContent = i.version ? `Ollama ${i.version} · ${i.ollama}` : `${i.ollama}(つながっていません)`;
     if (i.sandbox) {
       砂場ボタン.disabled = false;
-      砂場ボタン.title = "押してあると、モデルが砂場(Docker のコンテナ)でコードを書いて動かします";
+      砂場ボタン.title = "押してあると、モデルが砂場(Docker か Podman のコンテナ)でコードを書いて動かします";
       砂場切替(保存値("砂場", "") === "1");
       $("砂場網欄").hidden = false;
       $("作業欄").hidden = false;

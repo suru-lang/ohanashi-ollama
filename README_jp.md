@@ -17,7 +17,7 @@
 - 「コードを書くときの決まり」のような、モデルに守ってほしい「📜 決まり」を名前を付けてしまっておき、⚙ で会話に付けられます(いくつでも)。決まりは答えるたびに読むので、直すと付けているすべての会話に効きます。新しい会話に最初から付ける決まりも選べます。砂場か GitHub を使う答えでは、作業フォルダのリポジトリの `OHANASHI.md`(なければ `AGENTS.md`・`CLAUDE.md`)も決まりとして読みます
 - 「🗂 記憶」: 好みや環境など、どの会話でもモデルに読ませたい「覚えていること」です。道具を使えるモデルは、話の中で自分で覚え(`remember`)、頼めば忘れます(`forget`)。⚙ で見る・足す・直す・消す・使わない、ができます
 - 考えるモデル(qwen3・deepseek-r1 など)の考えている途中の文や、砂場・GitHub の道具を使った跡は、「途中経過」にたたんで出します(押すと開きます)
-- 「💻 砂場」を押しておくと、モデルが Docker のコンテナの中でコードを書いて動かし、結果を確かめてから答えます(Docker と、道具を使えるモデルが要ります)。会話ごとに、コンテナからインターネットにつないで pip・apt を使えるようにもできます
+- 「💻 砂場」を押しておくと、モデルが Docker か Podman のコンテナの中でコードを書いて動かし、結果を確かめてから答えます(Docker か Podman と、道具を使えるモデルが要ります)。会話ごとに、コンテナからインターネットにつないで pip・apt を使えるようにもできます
 - 最後の答えを「作り直す」、失敗したら「もう一度」
 - 答えの速さ(トークン/秒)を出します
 - 「🌐 ウェブ」を押しておくと、ウェブで調べてから答えます。答えの終わりに出典が付きます(自分で動かす SearXNG か、Ollama の API キーが要ります)
@@ -62,8 +62,9 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--db ファイル` | 会話をしまう SQLite のファイル | `ohanashi.db` |
 | `--screen フォルダ` | 画面のファイルのフォルダ | `画面` |
 | `--searxng URL` | ウェブ検索に使う SearXNG | 環境変数 `SEARXNG_URL`、なければ使わない |
-| `--sandbox-image イメージ` | 砂場のコンテナのイメージ | `ohanashi-sandbox`(手元にあれば。なければ `python:3.12-slim`) |
+| `--sandbox-image イメージ` | 砂場のコンテナのイメージ | `ohanashi-sandbox`(手元で作ってあれば。なければ `ghcr.io/suru-lang/ohanashi-sandbox:latest`) |
 | `--sandbox-network ネットワーク` | 砂場のコンテナの `--network` | `none`(外につながらない) |
+| `--container-engine docker\|podman` | 砂場のコンテナを動かす命令(道でもよい) | `docker` が答えれば `docker`、なければ `podman` |
 | `--work フォルダ` | 砂場と共有する作業フォルダの親 | `作業` |
 | `--web-search URL` | ウェブ検索の API | `https://ollama.com/api/web_search` |
 | `--control フォルダ` | 起動.sh と話すフォルダ(起動.sh が付けます) | なし(画面から再起動できない) |
@@ -281,14 +282,14 @@ OLLAMA_API_KEY=キー kumu 実行
 
 ### 砂場でコードを動かす
 
-[Docker](https://www.docker.com/products/docker-desktop/) を動かしておくと、入力欄の横の「💻 砂場」を押せます。押して送ると、モデルに2つの道具を渡します。
+[Docker](https://www.docker.com/products/docker-desktop/) か [Podman](https://podman.io/) を動かしておくと、入力欄の横の「💻 砂場」を押せます。Docker が答えれば Docker、なければ Podman を使います(Windows と macOS では、Podman の仮想マシンが止まっていれば、アプリの起動のときに動かします)。押して送ると、モデルに2つの道具を渡します。
 
 - `run`: シェルのコマンドを動かす(1つ 120 秒まで)
 - `write_file`: ファイルを書く
 
 モデルが道具を呼ぶと、会話ごとのコンテナ(`ohanashi-ポート-会話の番号`)の中で行い、結果をモデルに返して続きを答えてもらいます(1つの答えで 30 回まで)。書いたファイルとコマンドの出力は、答えの中にそのまま出ます。コンテナの `/work` は手元の `作業/会話の番号` と同じフォルダなので、できたファイルを手元で開けます。
 
-道具を使えるモデル(qwen3 など)で使ってください。はじめて使うときはイメージを取ってくるので、先に `docker pull python:3.12-slim` しておくと待たずに済みます。コンテナは、はじめは外のネットワークにつながらないので、`pip install` や `apt-get install` はできません。使いたい会話では、⚙ の設定の「💻 砂場からインターネットにつなぐ」に印を付けます。次に砂場を使うときに、コンテナを `--network bridge` で作り直します(作業フォルダのファイルは残りますが、それまでに入れたものは消えます)。すべての会話でつなぎたいときは `--sandbox-network bridge` を付けて起動します。ほかの言語を使うなら `--sandbox-image node:22` のようにイメージを変えます。
+道具を使えるモデル(qwen3 など)で使ってください。はじめて使うときはイメージを取ってくる(既定のイメージは 1GB ほど。答えに「砂場のイメージ … を取ってきています」と出ます)ので、先に `docker pull ghcr.io/suru-lang/ohanashi-sandbox:latest`(か `podman pull …`)しておくと待たずに済みます。コンテナは、はじめは外のネットワークにつながらないので、`pip install` や `apt-get install` はできません。使いたい会話では、⚙ の設定の「💻 砂場からインターネットにつなぐ」に印を付けます。次に砂場を使うときに、コンテナを `--network bridge` で作り直します(作業フォルダのファイルは残りますが、それまでに入れたものは消えます)。すべての会話でつなぎたいときは `--sandbox-network bridge` を付けて起動します。ほかの言語を使うなら `--sandbox-image node:22` のようにイメージを変えます。
 
 コンテナは会話を消すと消えます(作業フォルダは残ります)。モデルが動かすコマンドは確かめずに行うので、作業フォルダに大事なファイルを置かないでください。
 
@@ -296,16 +297,18 @@ OLLAMA_API_KEY=キー kumu 実行
 
 #### Word・PDF・Excel・PowerPoint を作る
 
-文書を作れる砂場のイメージ `ohanashi-sandbox` を作っておくと、モデルに道具 `make_document` も渡します。「今の話を Word の報告にまとめて」「PDF にして」「この表を Excel にして」「スライドにして」と頼むと、モデルが Markdown で中身を書き、砂場の中で Word(docx)・PDF・Excel(xlsx)・PowerPoint(pptx)にします。できたファイルは答えの終わりのリンクから落とせます。
+既定の砂場のイメージは文書を作れるので、モデルに道具 `make_document` も渡します。「今の話を Word の報告にまとめて」「PDF にして」「この表を Excel にして」「スライドにして」と頼むと、モデルが Markdown で中身を書き、砂場の中で Word(docx)・PDF・Excel(xlsx)・PowerPoint(pptx)にします。できたファイルは答えの終わりのリンクから落とせます。
 
 - Excel: Markdown の表を1つずつ1枚のシートにします。シートの名前は表の前の見出しです。`1,200`・`5%`・`¥980` は数に、`=SUM(B2:B4)` のように「=」で始まる升は式になります
 - PowerPoint: `#` が表紙、`##` ごとに1枚のスライド(16:9)です。箇条書き・文・コードと、表か画像を1つ置けます
+
+イメージを自分で作るとき(`砂場/` を変えたとき)は、次のようにします。
 
 ```sh
 docker build -t ohanashi-sandbox 砂場    # 目安 1GB ほど。作ったら起動し直す
 ```
 
-イメージは `python:3.12-slim`(Debian bookworm)に、pandoc・WeasyPrint・python-docx・openpyxl・python-pptx・matplotlib と日本語のフォント(Noto CJK)を足したものです([砂場/Dockerfile](砂場/Dockerfile))。`--sandbox-image` を付けずに起動すると、`ohanashi-sandbox` があればそれを使い、「砂場: ohanashi-sandbox で、Word・PDF・Excel・PowerPoint を作れます」と出します。なければ今までどおり `python:3.12-slim` を使い、`make_document` は渡しません。[起動.sh](起動.sh) は、`砂場/` が変わったときにイメージを作り直します(Docker がなければ飛ばします)。表や図の凝った文書は、モデルが `run` で python(python-docx・openpyxl・python-pptx・matplotlib)を書いて作ることもできます。前のイメージを作ってあるときは、作り直してください(`起動.sh` なら自動で作り直します)。
+イメージは `python:3.12-slim`(Debian bookworm)に、pandoc・WeasyPrint・python-docx・openpyxl・python-pptx・matplotlib と日本語のフォント(Noto CJK)を足したものです([砂場/Dockerfile](砂場/Dockerfile))。`--sandbox-image` を付けずに起動すると、手元で作った `ohanashi-sandbox` があればそれを、なければ公開の `ghcr.io/suru-lang/ohanashi-sandbox:latest`([砂場 の流れ](.github/workflows/砂場.yml)が main で置きます)を使い、「砂場: … で、Word・PDF・Excel・PowerPoint を作れます」と出します。`--sandbox-image python:3.12-slim` のように印のないイメージでは、`make_document` は渡しません。[起動.sh](起動.sh) は、`砂場/` が変わったときにイメージを作り直します(Docker がなければ飛ばします)。表や図の凝った文書は、モデルが `run` で python(python-docx・openpyxl・python-pptx・matplotlib)を書いて作ることもできます。前のイメージを作ってあるときは、作り直してください(`起動.sh` なら自動で作り直します)。
 
 モデルが道具を使わずに「報告.docx を作成しました」と書いたときは、一度だけ道具で作るように頼み直し、それでもできなければ「⚠ ファイルはできていません」と出します。
 
@@ -414,7 +417,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [詰替.suru](詰替.suru) | 会話帳の会話と発言を、Ollama のライブラリの発言と依頼にする。送る量(トークン)を見積もる |
 | [ウェブ検索.suru](ウェブ検索.suru) | SearXNG か Ollama の web 検索 API で調べて、モデルに渡す指示と出典にする |
 | [ウェブ道具.suru](ウェブ道具.suru) | モデルが自分でウェブを調べる道具(`web_search`・`web_fetch`): ページを読む・HTML から文字を取り出す・ローカルの宛先を断る |
-| [砂場.suru](砂場.suru) | 砂場(Docker のコンテナ)を作り、モデルの道具の呼び出しを行う |
+| [砂場.suru](砂場.suru) | 砂場(Docker か Podman のコンテナ)を作り、モデルの道具の呼び出しを行う |
 | [作業ファイル.suru](作業ファイル.suru) | 砂場の作業フォルダのファイルを数え、答えの中でできたものを見つけ、画面から落とせるようにする |
 | [砂場/](砂場/) | 文書を作れる砂場のイメージ `ohanashi-sandbox`(`Dockerfile`、Markdown を docx・PDF・xlsx・pptx にする `文書.py`、PDF の見た目 `文書.css`) |
 | [規則.suru](規則.suru) | 会話に付けた決まりと、作業フォルダのリポジトリの決まりのファイル(`OHANASHI.md` など)を、モデルに渡す1つの指示にまとめる |
@@ -537,6 +540,13 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 6. **コマンドは「プロセス」で動かす。** 標準の「プロセス」の `命令出力取得する`・`命令変換する`・`命令実行する` を使い、出力には標準エラー出力もまとめます(`(命令) 2>&1`)。前は「プロセス」と「ファイル」(http ライブラリが読み込む)が C の `fread` を違う型で宣言していていっしょに読み込めず、`system` と `/tmp` の一時ファイルで動かしていました。する 0.7.0 で直ったので(suru-lang/suru#120)、「プロセス」にしました。出力を popen で読むので一時ファイルが要らず、同じ名前の一時ファイルを2つの要求が同時に使うこともなくなりました。
 7. **ネットワークは会話ごとに選ぶ。** 会話の `network` が真なら `bridge`、偽なら `--sandbox-network` の値(既定 `none`)でコンテナを作ります。コンテナが動いていても、`docker inspect` で見たネットワークが違えば作り直します。会話帳の表に `網` の列がない(前の版で作った)ときは、起動したときに `ALTER TABLE` で足します。
 
+### Docker と Podman
+
+1. **Podman も Docker と同じに使う。** Podman はどの会社でも無料で、常駐するデーモンが要らず、Windows では WSL2(WSL が止められた PC では Hyper-V)で動きます。命令の行の書き方も同じ(`run -d --network --memory -v`・`exec -i`・`inspect -f`・`rm -f`)なので、命令の名前だけを変えます。版は `docker version --format {{.Server.Version}}` か `podman info --format {{.Version.Version}}` で読みます。
+2. **起動のときに選ぶ。** `--container-engine` があればそれ。なければ `docker` が答えれば `docker`、次に `podman`(Windows では、PATH に入る前のために `%ProgramFiles%\RedHat\Podman\podman.exe` も見ます)。Windows と macOS で Podman が答えなければ、`podman machine start` をします(仮想マシンがなければ、先に `podman machine init`)。
+3. **機はシェルを通さず、引数のリストで動かす。** 引数を1つずつ OS のシェル向けに引用する(sh は `'…'`、cmd.exe は要るときだけ `"…"`)ので、同じコードが Windows でも動きます。モデルの書いたコマンド・道・題は命令の行に載せず、標準入力で渡します(コンテナの中で `c=$(cat); exec sh -c "$c"`)。cmd.exe は `"…"` の中でも `%…%` を読み替えるからです。作業フォルダはアプリが作り、絶対の道で共有します(Windows では `C:\Users\…\作業\1:/work`)。
+4. **文書のイメージは公開する。** 砂場 の流れが main でイメージを `ghcr.io/suru-lang/ohanashi-sandbox` に置く(`:latest` と `砂場/` の木のハッシュの札)ので、使う人が 1GB を手元で作らずに済みます。はじめて使うときに機が取ってきて、画面にはその前に知らせます。
+
 ### 起動.sh
 
 1. **再起動はシェルスクリプトで。** する のアプリは自分を作り直せないので、外の `起動.sh` が `git pull`・`kumu 作る`・動かし直しをします。macOS と Linux の `sh` で動きます。
@@ -644,7 +654,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 1. **文書は砂場で作る。** サーバーは pandoc などを持たず、Markdown をコンテナの `/work/.文書/元.md` に書いて、コンテナの中の `/opt/ohanashi/文書.py` で変えます。手元を汚さず、モデルの書いたものを手元で動かしません。
 2. **道具は1つ、モデルは Markdown を書くだけ。** `make_document`(`format`: `pdf`・`docx`・`xlsx`・`pptx`、`path`、`markdown`、`title`)です。小さいモデルでも python-docx のコードを書かずに作れます。`path` を省くと `出力/題.拡張子` にします。`/work` の外や「.」で始まる名前は断ります。結果は「📄 出力/報告.pdf を作りました(3 ページ・48KB)」です。
 3. **docx は pandoc の既定、PDF は pandoc → HTML → WeasyPrint。** 日本語のフォントと CSS([砂場/文書.css](砂場/文書.css)。A4、表の罫線、ページ番号)が使えます。LaTeX と LibreOffice は大きいので入れていません。
-4. **文書を作れるイメージかは、イメージの印で見る。** `砂場/Dockerfile` に `LABEL ohanashi.documents="1"` を付け、起動のときに `docker image inspect` で見ます。印があれば `make_document` を渡し、案内にも「Word や PDF を頼まれたら make_document を使う」と書きます。`--sandbox-image` を付けなければ、`ohanashi-sandbox` があればそれを使います。
+4. **文書を作れるイメージかは、イメージの印で見る。** `砂場/Dockerfile` に `LABEL ohanashi.documents="1"` を付け、起動のときに `docker image inspect` で見ます。印があれば `make_document` を渡し、案内にも「Word や PDF を頼まれたら make_document を使う」と書きます。`--sandbox-image` を付けなければ、`ohanashi-sandbox` があればそれを、なければ公開のイメージを使います。公開のイメージは、まだ取ってきていなくても文書を作れるとします。
 5. **版は固定する。** 元のイメージは `python:3.12-slim-bookworm`、pip で入れるもの(WeasyPrint 62.3 と、それに合う pydyf 0.11.0 など)は版を書きます。pandoc とフォントは Debian bookworm のものです。
 6. **作ったと書いただけなら、一度だけ頼み直す。** 答えに「作成しました」「作りました」「ダウンロード」などと、`.docx`・`.pdf` などの名前があるのに、その答えの中で作業フォルダにファイルができていなければ、GitHub の push・PR と同じく、道具で作るように頼み直します。それでもできなければ「⚠ ファイルはできていません」と出します。前の答えでできたファイル(「📄 」の行にある名前)を、また書いても知らせません。
 7. **できたファイルは添付にしない。** 作業フォルダにあれば十分なので、会話の添付(画像・PDF を読ませるもの)には入れません。モデルに読ませたいときは、落として 📎 で添えます。
