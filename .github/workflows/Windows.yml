@@ -18,11 +18,6 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      # Git for Windows の既定(core.autocrlf=true)だと、kumu が取ってくる依存が CRLF になり、組.lock と合わない
-      # (suru-lang/suru#274 で kumu が自分で LF にする。入った kumu が出たら消せる)
-      - name: 改行を変えずに取り出す
-        shell: pwsh
-        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
@@ -45,7 +40,8 @@ jobs:
         env:
           GOPROXY: direct
         run: |
-          go install github.com/suru-lang/suru/cmd/kumu@main
+          # Windows で依存のハッシュが 組.lock と合うようにした kumu(suru-lang/suru#274)。入ったら @main に戻す
+          go install github.com/suru-lang/suru/cmd/kumu@e675fe14c2b7c90d2b46f6d139ce20342a01ecdf
           go install github.com/suru-lang/suru/cmd/suruc@main
       - name: 作る
         run: |
