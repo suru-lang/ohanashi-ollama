@@ -46,6 +46,17 @@ kumu 実行
 
 Once started, open http://localhost:8080/ in a browser. The page files are read from `画面/` in the current folder, so start it in this folder.
 
+### Installing on Windows
+
+On Windows, one installer sets everything up, so you don't need Suru or a terminal. Until releases are published (#110), get `ohanashi-setup.exe` from the `ohanashi-setup` artifact of the [Windows workflow](https://github.com/suru-lang/ohanashi-ollama/actions/workflows/Windows.yml).
+
+1. Run `ohanashi-setup.exe`. It installs for the current user into `%LOCALAPPDATA%\Programs\ohanashi` (no admin needed) and adds "おはなし" to the Start menu (and the desktop if you choose).
+2. If Ollama isn't installed, it downloads the official installer and installs it.
+3. With "砂場と検索を使う" ("use the sandbox and search") checked (the default) and no Podman or Docker, it installs Podman. If WSL is missing, Windows asks for admin once and needs a restart; after the restart, ohanashi starts by itself and continues.
+4. "おはなし" starts the app and opens the browser with the first-account key. The setup checklist then helps with the rest (a model, the sandbox image, SearXNG).
+
+Conversations and work folders are kept in `%LOCALAPPDATA%\ohanashi`, so reinstalling or updating doesn't touch them. Uninstalling asks whether to delete them. The installer isn't signed yet, so SmartScreen may warn; choose "More info" → "Run anyway".
+
 ### Arguments
 
 ```sh
@@ -430,6 +441,7 @@ The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:
 | [GitHub作業.suru](GitHub作業.suru) | Tools that clone into the sandbox's work folder and commit and push changes (git runs locally) |
 | [設定.suru](設定.suru) | Startup arguments and `OLLAMA_HOST`, `OLLAMA_API_KEY`, `SEARXNG_URL`, `GITHUB_TOKEN` |
 | [ブラウザ.suru](ブラウザ.suru) | Opens the page in the default browser after starting (`--open`) |
+| [インストーラ/ohanashi.iss](インストーラ/ohanashi.iss) | The Windows installer (Inno Setup), built by the Windows workflow |
 | [検索箱.suru](検索箱.suru) | Runs SearXNG in a container for web search, and stores the Ollama API key set in ⚙ |
 | [起動.sh](起動.sh) | Builds and runs, and updates and restarts when asked from the page or when there are new commits |
 | [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `準備.js` shows the setup checklist, `検索.js` stores the web search key, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |

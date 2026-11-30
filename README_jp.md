@@ -46,6 +46,17 @@ kumu 実行
 
 起動したら、ブラウザで http://localhost:8080/ を開きます。画面のファイルは今のフォルダの `画面/` から読むので、このフォルダで起動してください。
 
+### Windows に入れる
+
+Windows では、インストーラー1つで用意ができるので、する 本体もターミナルも要りません。リリースを出すまで(#110)は、[Windows の流れ](https://github.com/suru-lang/ohanashi-ollama/actions/workflows/Windows.yml)の成果物 `ohanashi-setup` から `ohanashi-setup.exe` を取ってきます。
+
+1. `ohanashi-setup.exe` を動かします。今の利用者に、`%LOCALAPPDATA%\Programs\ohanashi` へ入れ(管理者は要りません)、スタートメニューに「おはなし」を足します(選べばデスクトップにも)。
+2. Ollama が入っていなければ、公式のインストーラーを取ってきて入れます。
+3. 「砂場と検索を使う」に印があり(既定)、Podman も Docker もなければ、Podman を入れます。WSL がなければ、Windows が管理者の確認を1回出し、再起動が要ります。再起動のあと、おはなしが自分で動いて続きをします。
+4. 「おはなし」でアプリが動き、はじめのアカウントの鍵を付けてブラウザを開きます。残り(モデル・砂場のイメージ・SearXNG)は、はじめる準備が案内します。
+
+会話と作業フォルダは `%LOCALAPPDATA%\ohanashi` にしまうので、入れ直しても更新しても消えません。消すときは、それらも消すかを聞きます。インストーラーにはまだ署名がないので、SmartScreen が止めることがあります。「詳細情報」→「実行」を選んでください。
+
 ### 引数
 
 ```sh
@@ -430,6 +441,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [GitHub作業.suru](GitHub作業.suru) | 砂場の作業フォルダに clone し、変えたものを commit して push する道具(git は手元で動かす) |
 | [設定.suru](設定.suru) | 起動の引数と `OLLAMA_HOST`・`OLLAMA_API_KEY`・`SEARXNG_URL`・`GITHUB_TOKEN` |
 | [ブラウザ.suru](ブラウザ.suru) | 起動したあと、既定のブラウザで画面を開く(`--open`) |
+| [インストーラ/ohanashi.iss](インストーラ/ohanashi.iss) | Windows のインストーラー(Inno Setup)。Windows の流れが作る |
 | [検索箱.suru](検索箱.suru) | ウェブ検索の SearXNG をコンテナで動かし、⚙ で入れた Ollama の API キーをしまう |
 | [起動.sh](起動.sh) | 作って動かし、画面から頼まれたときや新しいコミットがあるときに更新して動かし直す |
 | [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`準備.js` ははじめる準備、`検索.js` はウェブ検索の鍵、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
