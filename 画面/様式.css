@@ -314,6 +314,9 @@ textarea {
 /* ウェブで調べるかどうかの切り替え。押してある間は色を付ける */
 button.切替 { white-space: nowrap; }
 button.切替[aria-pressed="true"] { background: var(--主); color: var(--主字); border-color: var(--主); }
+#声.聞いている { animation: 聞く 1.2s ease-in-out infinite; }
+@keyframes 聞く { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { #声.聞いている { animation: none; } }
 button.切替:disabled { opacity: 0.45; cursor: not-allowed; }
 .調べ { font-size: 0.8rem; color: var(--淡); margin-bottom: 4px; }
 

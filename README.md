@@ -224,6 +224,14 @@ From `curl` and so on, export with `GET /api/conversations/NUMBER/export` (`?for
 - A model that can't use tools isn't given the servers' tools (and is told so)
 - Servers that run over standard input/output (stdio) can't be connected directly yet. Make them HTTP with [mcp-proxy](https://github.com/sparfenyuk/mcp-proxy) or the like
 
+### Voice input and reading aloud
+
+- Press 🎤 next to the input and speak: your voice is written into the input. Press it again to stop (sending also stops it). The language is the page's (Japanese)
+- "🔊 読む" ("read") under an answer reads it aloud, skipping progress, code and sources. Check "🔊 答えが終わったら読み上げる" ("read answers aloud when they finish") under ⚙ to read every answer as it finishes (a setting of this browser)
+- Both are browser features (Web Speech API) and are hidden in browsers without them (Firefox and others have no voice input)
+- 🎤 works only when the page is opened on localhost or over https. From other machines, see "Opening over https from other machines (Tailscale Serve)"
+- **Voice input in Chrome and Edge sends the audio to the browser maker's servers (Google, Microsoft) to turn it into text.** If your voice must not leave the machine, don't use 🎤 (Safari can sometimes do it on the device). Reading aloud uses the device's voices
+
 ### Searching the web
 
 Web search uses a self-hosted [SearXNG](https://docs.searxng.org/) or [Ollama's web search API](https://docs.ollama.com/capabilities/web-search). If both are available, SearXNG is used. With neither, the "🌐 ウェブ" button can't be pressed.
@@ -363,6 +371,7 @@ node 道具/道試験.js          # tests of the page's routes (#conversation/th
 node 道具/頁試験.js          # tests of turning PDF pages without text into images
 node 道具/通知試験.js        # tests of the notification contents and tab-title marks when an answer finishes
 node 道具/文脈試験.js        # tests of the context-length meter (estimate, levels, choices)
+node 道具/声試験.js          # tests of making and splitting the text to read aloud
 ```
 
 Instead of a real LLM, a fake Ollama returning fixed answers ([道具/偽Ollama.suru](道具/偽Ollama.suru)) lets you run and check everything.
@@ -400,7 +409,7 @@ The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:
 | [GitHub作業.suru](GitHub作業.suru) | Tools that clone into the sandbox's work folder and commit and push changes (git runs locally) |
 | [設定.suru](設定.suru) | Startup arguments and `OLLAMA_HOST`, `OLLAMA_API_KEY`, `SEARXNG_URL`, `GITHUB_TOKEN` |
 | [起動.sh](起動.sh) | Builds and runs, and updates and restarts when asked from the page or when there are new commits |
-| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
+| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | [pdf.js](https://github.com/mozilla/pdf.js) for extracting PDF text (`legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` and `cmaps/` of pdfjs-dist 4.10.38; Apache-2.0, [LICENSE](画面/外/pdfjs/LICENSE)) |
 
 Dependencies are [suru-lang/http](https://github.com/suru-lang/http) (HTTP, WebSocket, HTTP and HTTPS clients), [suru-lang/sqlite](https://github.com/suru-lang/sqlite), [suru-lang/github](https://github.com/suru-lang/github) (the GitHub API) and [suru-lang/ollama](https://github.com/suru-lang/ollama) (the Ollama API).
@@ -723,6 +732,13 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 5. **Read-only is decided by the server's marks.** A read-only server gives only the tools marked `readOnlyHint`. Tools without the mark might change things, so they aren't given. This is the same idea as "read/write" for GitHub repositories.
 6. **The rest of `tools/list` (`nextCursor`) isn't read.** Only the tools on the first page are given, since fewer tools are better for the model.
 
+### Voice
+
+1. **Built only from browser features.** Voice input uses `SpeechRecognition` and reading aloud `speechSynthesis`; the server is unchanged. Local speech models (whisper and the like) are big to install, so they aren't used yet.
+2. **Say where the voice goes.** Chrome's voice input sends audio to Google, so the usage section says so in bold. Everything else in ohanashi runs locally, and this is the one thing that leaves.
+3. **Voice is only written into the input, not sent.** So that mishearings can be fixed before sending.
+4. **Reading aloud is passed in short pieces.** Some browsers stop partway through a long text, so it's grouped at sentence breaks into pieces of up to 200 characters, read in order.
+
 ## Future candidates
 
 - Put the page's files into the executable so it can start from any folder
@@ -738,6 +754,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 - Rules: writing `@name` in a question reads that rule for that question only. Export and import rules as Markdown files
 - Documents: mix in keyword search (SQLite FTS5), read scanned pages with OCR, a vector index for large collections
 - MCP: run stdio servers in the sandbox, confirm before using tools that change things, use the servers' resources and prompts too
+- Voice: turn voice into text with a local speech model (whisper) so it never leaves the machine; choose the reading voice and speed
 - Login: skip the password with the Tailscale Serve identity (`Tailscale-User-Login`), more than one administrator, per-person GitHub tokens
 
 ## License
