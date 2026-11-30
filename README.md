@@ -48,7 +48,7 @@ Once started, open http://localhost:8080/ in a browser. The page files are read 
 
 ### Installing on Windows
 
-On Windows, one installer sets everything up, so you don't need Suru or a terminal. Until releases are published (#110), get `ohanashi-setup.exe` from the `ohanashi-setup` artifact of the [Windows workflow](https://github.com/suru-lang/ohanashi-ollama/actions/workflows/Windows.yml).
+On Windows, one installer sets everything up, so you don't need Suru or a terminal. Get `ohanashi-setup-<version>.exe` from the [latest release](https://github.com/suru-lang/ohanashi-ollama/releases/latest) (builds newer than the release are in the `ohanashi-setup` artifact of the [Windows workflow](https://github.com/suru-lang/ohanashi-ollama/actions/workflows/Windows.yml)).
 
 1. Run `ohanashi-setup.exe`. It installs for the current user into `%LOCALAPPDATA%\Programs\ohanashi` (no admin needed) and adds "おはなし" to the Start menu (and the desktop if you choose).
 2. If Ollama isn't installed, it downloads the official installer and installs it.
@@ -56,6 +56,8 @@ On Windows, one installer sets everything up, so you don't need Suru or a termin
 4. "おはなし" starts the app and opens the browser with the first-account key. The setup checklist then helps with the rest (a model, the sandbox image, SearXNG).
 
 Conversations and work folders are kept in `%LOCALAPPDATA%\ohanashi`, so reinstalling or updating doesn't touch them. Uninstalling asks whether to delete them. The installer isn't signed yet, so SmartScreen may warn; choose "More info" → "Run anyway".
+
+When a new version is released, ⚙ shows "新しい版 X があります" ("version X is available"; checked at start and once a day). When the admin presses "⬇ 版 X にして再起動", the app downloads the new installer, installs it silently and restarts. The page reloads by itself.
 
 ### Arguments
 
@@ -91,6 +93,8 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--no-web-tools` | Don't give models the tools to search the web (`web_search` and `web_fetch`) | Give them (when web search is available and the model can use tools) |
 | `--open` | Open the page in the default browser after starting (with the setup key when there is no account yet) | Don't open |
 | `--no-searxng` | Don't start the SearXNG container even when no web search is set up | Start it (when Docker or Podman is available) |
+| `--update-from-releases` | Show new GitHub Releases in ⚙ and allow installing them from the page (the Windows installer's shortcut adds it) | Don't check |
+| `--releases-url URL` | Where to check for new versions (JSON shaped like GitHub's `releases/latest`; for tests and forks) | None (suru-lang/ohanashi-ollama with `--update-from-releases`) |
 
 ### Running with 起動.sh (restart from the page, update on new commits)
 
@@ -443,6 +447,7 @@ The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:
 | [ブラウザ.suru](ブラウザ.suru) | Opens the page in the default browser after starting (`--open`) |
 | [インストーラ/ohanashi.iss](インストーラ/ohanashi.iss) | The Windows installer (Inno Setup), built by the Windows workflow |
 | [検索箱.suru](検索箱.suru) | Runs SearXNG in a container for web search, and stores the Ollama API key set in ⚙ |
+| [更新.suru](更新.suru) | The app version (`アプリ版`); checks GitHub Releases for a new version and reinstalls with the installer |
 | [起動.sh](起動.sh) | Builds and runs, and updates and restarts when asked from the page or when there are new commits |
 | [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `準備.js` shows the setup checklist, `検索.js` stores the web search key, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | [pdf.js](https://github.com/mozilla/pdf.js) for extracting PDF text (`legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` and `cmaps/` of pdfjs-dist 4.10.38; Apache-2.0, [LICENSE](画面/外/pdfjs/LICENSE)) |
@@ -464,6 +469,7 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `PUT・DELETE /api/users/NUMBER` | Administrator only. Change the password `{"password":…}` (all of that person's logins end); delete the account (the first account can't be deleted; the conversation file is kept) |
 | `GET /api/github/repos` | Candidate repositories to add to conversations (those the token can use; only those within `--github-repos` if given) `{"repos":[…]}` |
 | `GET /api/info` | Where Ollama is and its version, and whether web search and the sandbox are available `{"ollama":…,"version":…,"web":bool,"sandbox":bool,"documents":bool (whether the sandbox can make documents),"github":bool,"githubRepos":[…],"githubUser":…}` |
+| `GET/POST /api/update` | New versions (first account only, with `--update-from-releases`). GET gives `{"current":…,"latest":…,"available":bool}` (`"error"` if it couldn't check); POST downloads the new installer, starts it silently and ends the app `{"updating":version}` |
 | `GET/PUT /api/search-key` | The Ollama web search key set in ⚙ (first account only). `PUT {"key":…}` stores it (`""` deletes it). Answers `{"set":bool,"source":"searxng"\|"env"\|"saved"\|""}`, never the key |
 | `GET /api/status` | Whether Ollama answers, and the models loaded in memory now (Ollama's `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":bytes,"vram":bytes on the GPU,"expires":…}, …]}` or `{"ok":false,"error":…}` (always 200). The page asks it while waiting for an answer |
 | `GET /api/models` | Names of installed models, the model notebook and recommendations `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":bytes,"family":…,"params":billions,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…} or null,"notes":…,"researcher":…,"researched":time,"failed":bool,"manual":bool},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
@@ -791,6 +797,14 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 2. **Say where the voice goes.** Chrome's voice input sends audio to Google, so the usage section says so in bold. Everything else in ohanashi runs locally, and this is the one thing that leaves.
 3. **Voice is only written into the input, not sent.** So that mishearings can be fixed before sending.
 4. **Reading aloud is passed in short pieces.** Some browsers stop partway through a long text, so it's grouped at sentence breaks into pieces of up to 200 characters, read in order.
+
+### Updating from Releases
+
+1. **Windows installs update from ⚙.** People who used the installer have neither `git` nor `起動.sh`, so the app checks GitHub Releases' `releases/latest` and shows a new version in ⚙. Running with `起動.sh` works as before.
+2. **Releases are made from tags.** Pushing a tag starting with `v` (like `v0.2.0`) makes the Windows workflow create a GitHub Release with the zip and `ohanashi-setup-0.2.0.exe`. It stops if `アプリ版` in `更新.suru` or `版` in `組.suru` doesn't match the tag, so bump both before tagging.
+3. **The installer does the reinstall.** A running exe can't overwrite itself, so the app downloads the installer to `%TEMP%` (with Windows' `curl.exe`), starts it without waiting with `/VERYSILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /relaunch=1`, and ends itself 2 seconds later. The installer closes the app before installing and, with `/relaunch=1`, starts it again with the shortcut's arguments (without `--open`). Ollama and Podman are already installed, so nothing else is downloaded.
+4. **Versions are compared as numbers.** After dropping `v` and anything from `-`, they're split at `.` and compared as numbers from the front (`0.10.0` is newer than `0.9.3`).
+5. **Admin only.** Like `/api/restart`, `/api/update` is for the first account only. It's checked when the page starts and once a day, well under GitHub's API limit (60 an hour).
 
 ## Future candidates
 

@@ -48,7 +48,7 @@ kumu 実行
 
 ### Windows に入れる
 
-Windows では、インストーラー1つで用意ができるので、する 本体もターミナルも要りません。リリースを出すまで(#110)は、[Windows の流れ](https://github.com/suru-lang/ohanashi-ollama/actions/workflows/Windows.yml)の成果物 `ohanashi-setup` から `ohanashi-setup.exe` を取ってきます。
+Windows では、インストーラー1つで用意ができるので、する 本体もターミナルも要りません。[リリース](https://github.com/suru-lang/ohanashi-ollama/releases/latest)から `ohanashi-setup-版.exe` を取ってきます(リリースより新しいものは、[Windows の流れ](https://github.com/suru-lang/ohanashi-ollama/actions/workflows/Windows.yml)の成果物 `ohanashi-setup` にあります)。
 
 1. `ohanashi-setup.exe` を動かします。今の利用者に、`%LOCALAPPDATA%\Programs\ohanashi` へ入れ(管理者は要りません)、スタートメニューに「おはなし」を足します(選べばデスクトップにも)。
 2. Ollama が入っていなければ、公式のインストーラーを取ってきて入れます。
@@ -56,6 +56,8 @@ Windows では、インストーラー1つで用意ができるので、する �
 4. 「おはなし」でアプリが動き、はじめのアカウントの鍵を付けてブラウザを開きます。残り(モデル・砂場のイメージ・SearXNG)は、はじめる準備が案内します。
 
 会話と作業フォルダは `%LOCALAPPDATA%\ohanashi` にしまうので、入れ直しても更新しても消えません。消すときは、それらも消すかを聞きます。インストーラーにはまだ署名がないので、SmartScreen が止めることがあります。「詳細情報」→「実行」を選んでください。
+
+新しい版が出ると、⚙ に「新しい版 X があります」と出ます(起動したときと1日に1回見ます)。管理する人が「⬇ 版 X にして再起動」を押すと、アプリが新しいインストーラーを取ってきて黙って入れ、動かし直します。画面は自分で読み直します。
 
 ### 引数
 
@@ -91,6 +93,8 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--no-web-tools` | モデルにウェブを調べる道具(`web_search`・`web_fetch`)を渡さない | 渡す(ウェブ検索が使えて、モデルが道具を使えるとき) |
 | `--open` | 起動したら既定のブラウザで画面を開く(まだアカウントがなければ、はじめの鍵を付けて) | 開かない |
 | `--no-searxng` | ウェブ検索の設定がなくても、SearXNG のコンテナを動かさない | 動かす(Docker か Podman があるとき) |
+| `--update-from-releases` | GitHub Releases の新しい版を ⚙ に出し、画面から入れられるようにする(Windows のインストーラーのショートカットが付ける) | 見ない |
+| `--releases-url URL` | 新しい版を見る先(GitHub の `releases/latest` の形の JSON。試すときやフォークで使う) | なし(`--update-from-releases` なら suru-lang/ohanashi-ollama) |
 
 ### 起動.sh で動かす(画面から再起動・新しいコミットで更新)
 
@@ -443,6 +447,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [ブラウザ.suru](ブラウザ.suru) | 起動したあと、既定のブラウザで画面を開く(`--open`) |
 | [インストーラ/ohanashi.iss](インストーラ/ohanashi.iss) | Windows のインストーラー(Inno Setup)。Windows の流れが作る |
 | [検索箱.suru](検索箱.suru) | ウェブ検索の SearXNG をコンテナで動かし、⚙ で入れた Ollama の API キーをしまう |
+| [更新.suru](更新.suru) | アプリの版(`アプリ版`)と、GitHub Releases の新しい版を見て、インストーラーで入れ直す |
 | [起動.sh](起動.sh) | 作って動かし、画面から頼まれたときや新しいコミットがあるときに更新して動かし直す |
 | [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`準備.js` ははじめる準備、`検索.js` はウェブ検索の鍵、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | PDF の文を取り出す [pdf.js](https://github.com/mozilla/pdf.js)(pdfjs-dist 4.10.38 の `legacy/build/pdf.min.mjs`・`pdf.worker.min.mjs` と `cmaps/`。Apache-2.0、[LICENSE](画面/外/pdfjs/LICENSE)) |
@@ -464,6 +469,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `PUT・DELETE /api/users/番号` | 管理する人だけ。合言葉を変える `{"password":…}`(その人のログインは全部終わる)・アカウントを消す(はじめのアカウントは消せない。会話のファイルは残る) |
 | `GET /api/github/repos` | 会話に足すリポジトリの候補(鍵で使えるもの。`--github-repos` があればそれに入るものだけ) `{"repos":[…]}` |
 | `GET /api/info` | Ollama の場所と版、ウェブ検索と砂場を使えるか `{"ollama":…,"version":…,"web":真偽,"sandbox":真偽,"documents":真偽(砂場で文書を作れるか),"github":真偽,"githubRepos":[…],"githubUser":…}` |
+| `GET/POST /api/update` | 新しい版(はじめのアカウントだけ。`--update-from-releases` のとき)。GET は `{"current":…,"latest":…,"available":真偽}`(見られなければ `"error"`)、POST は新しい版のインストーラーを取ってきて黙って入れ始め、アプリを終える `{"updating":版}` |
 | `GET/PUT /api/search-key` | ⚙ で入れる Ollama の web 検索の鍵(はじめのアカウントだけ)。`PUT {"key":…}` でしまう(`""` なら消す)。答えは `{"set":真偽,"source":"searxng"\|"env"\|"saved"\|""}` で、鍵は返さない |
 | `GET /api/status` | Ollama が答えるかと、今メモリに読み込んであるモデル(Ollama の `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":バイト,"vram":GPU に載せたバイト,"expires":…}, …]}` か `{"ok":false,"error":…}`(いつも 200)。画面が答えを待つ間に聞きます |
 | `GET /api/models` | 入っているモデルの名前と、モデル帳とおすすめ `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":バイト,"family":…,"params":10億の数,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…}かnull,"notes":…,"researcher":…,"researched":時刻,"failed":真偽,"manual":真偽},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
@@ -791,6 +797,14 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 2. **声の行き先を書いておく。** Chrome の声の入力は音を Google に送るので、使い方の節に太字で書きます。ほかは手元で動くおはなしで、ここだけが外へ出るからです。
 3. **声は入力欄に書くだけで、送らない。** 聞き違いを直してから送れるようにです。
 4. **読み上げは短く区切って渡す。** 長い文を一度に渡すと途中で止まるブラウザがあるので、文の切れ目で 200 字までにまとめて、順に読ませます。
+
+### Releases から更新する
+
+1. **Windows で入れた人は ⚙ から更新する。** インストーラーで入れた人には `git` も `起動.sh` もないので、アプリが GitHub Releases の `releases/latest` を見て、新しい版を ⚙ に出します。`起動.sh` で動かすやり方は今のままです。
+2. **リリースはタグで作る。** `v` で始まるタグ(`v0.2.0` など)を push すると、Windows の流れが zip と `ohanashi-setup-0.2.0.exe` を付けた GitHub Release を作ります。`更新.suru` の `アプリ版` と `組.suru` の `版` がタグと合わなければ止まるので、タグの前に両方を上げます。
+3. **入れ直しはインストーラーに任せる。** 動いている exe は自分を書きかえられないので、アプリはインストーラーを `%TEMP%` に取ってきて(Windows の `curl.exe`)、`/VERYSILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /relaunch=1` で待たずに始め、2秒後に自分で終わります。インストーラーはアプリを閉じてから入れ、`/relaunch=1` のときは、ショートカットと同じ引数(`--open` なし)で動かし直します。Ollama と Podman はもう入っているので取ってきません。
+4. **版は数の並びで比べる。** `v` と `-` より後ろを除いて `.` で分け、数として前から比べます(`0.10.0` は `0.9.3` より新しい)。
+5. **管理する人だけ。** `/api/update` は `/api/restart` と同じく、はじめのアカウントだけが使えます。見るのは画面が起動したときと1日に1回なので、GitHub の API の回数の制限(1時間に60回)に届きません。
 
 ## 今後の候補
 

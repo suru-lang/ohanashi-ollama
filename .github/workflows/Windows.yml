@@ -1,10 +1,12 @@
 # Windows: MSYS2 の UCRT64 の clang と lld で ohanashi-ollama を作り、偽の Ollama を相手に動かして、
 # 画面・ログイン・答えが Linux と同じに出るかを確かめます。作ったものと、要る DLL と 画面/ を固めて残します。
+# v で始まるタグ(v0.2.0 など)では、zip とインストーラーを GitHub Release に付けます(#110)。
 name: Windows
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -109,12 +111,19 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          # タグなら、その版(更新.suru の アプリ版 と 組.suru の 版 も同じでなければ止める)。ほかは 0.0.0-コミット
           $v = "0.0.0-$("${{ github.sha }}".Substring(0, 7))"
+          if ("${{ github.ref_type }}" -eq "tag") {
+            $v = "${{ github.ref_name }}".Substring(1)
+            if (-not (Select-String -Quiet -SimpleMatch "アプリ版 とは 「$v」" 更新.suru)) { Write-Error "更新.suru の アプリ版 が $v ではありません"; exit 1 }
+            if (-not (Select-String -Quiet -SimpleMatch "版 とは 「$v」" 組.suru)) { Write-Error "組.suru の 版 が $v ではありません"; exit 1 }
+          }
+          "$v" | Out-File -Encoding ascii -NoNewline pkg\version.txt
           & $iscc "/DAppVersion=$v" "/DSourceDir=$PWD\pkg\ohanashi-ollama" "/DOutputDir=$PWD\pkg" "インストーラ\ohanashi.iss"
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-ChildItem pkg\ohanashi-setup-*.exe | Rename-Item -NewName ohanashi-setup.exe
           Get-Item pkg\ohanashi-setup.exe | Select-Object Name, Length
-      - name: インストーラーで入れて、ショートカットの引数で動かし、消す
+      - name: インストーラーで入れて、ショートカットの引数で動かす
         # Ollama と Podman を取ってくるのは飛ばす(/skipdeps=1)。会話は %LOCALAPPDATA%\ohanashi にしまい、消しても残る
         shell: pwsh
         run: |
@@ -133,6 +142,32 @@ jobs:
           Stop-Process -Id $a.Id
           if (-not $ok) { exit 1 }
           if (-not (Test-Path "$data\ohanashi.db")) { exit 1 }
+      - name: ⚙ から新しい版に更新する(偽のリリース)
+        # 偽のリリース 9.9.9(中身は同じインストーラー)を見せ、POST /api/update で、アプリが取ってきて黙って入れ、
+        # インストーラーがアプリを閉じて入れ直し、ショートカットと同じ引数(ポート 8080)で動かし直すことを確かめる
+        run: |
+          mkdir -p pkg/rel
+          cp pkg/ohanashi-setup.exe pkg/rel/ohanashi-setup-9.9.9.exe
+          printf '{"tag_name":"v9.9.9","assets":[{"name":"ohanashi-ollama-windows-x64.zip","browser_download_url":"http://127.0.0.1:8099/x.zip"},{"name":"ohanashi-setup-9.9.9.exe","browser_download_url":"http://127.0.0.1:8099/ohanashi-setup-9.9.9.exe"}]}' > pkg/rel/latest
+          (cd pkg/rel && python -m http.server 8099 > ../rel.log 2>&1 &)
+          app="$(cygpath -u "$LOCALAPPDATA")/Programs/ohanashi"
+          "$app/ohanashi-ollama.exe" --ollama http://127.0.0.1:11435 --port 8094 --no-searxng --no-research --screen "$(cygpath -w "$app")\\画面" --db 出力/更新.db --releases-url http://127.0.0.1:8099/latest > 出力/アプリ更新.log 2>&1 &
+          for i in $(seq 100); do curl -s -o /dev/null http://127.0.0.1:8094/ && curl -s -o /dev/null http://127.0.0.1:8099/latest && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8094 出力/アプリ更新.log
+          J=出力/クッキー8094
+          curl -s -b $J http://127.0.0.1:8094/api/info | grep -F '"release":"0.1.0","releaseUpdates":true'
+          curl -s -b $J http://127.0.0.1:8094/api/update | grep -F '{"current":"0.1.0","latest":"9.9.9","available":true}'
+          curl -s -b $J -X POST http://127.0.0.1:8094/api/update | grep -F '{"updating":"9.9.9"}'
+          for i in $(seq 180); do curl -s -o /dev/null http://127.0.0.1:8080/ && break; sleep 1; done
+          cat 出力/アプリ更新.log
+          grep -F '新しい版を入れるので、終わります。' 出力/アプリ更新.log
+          curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/ | grep -x 200
+          ! curl -s -o /dev/null http://127.0.0.1:8094/
+      - name: 消す(会話は残る)
+        shell: pwsh
+        run: |
+          $app = "$env:LOCALAPPDATA\Programs\ohanashi"
+          $data = "$env:LOCALAPPDATA\ohanashi"
           $u = Start-Process "$app\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait -PassThru
           Start-Sleep -Seconds 2
           if (Test-Path "$app\ohanashi-ollama.exe") { exit 1 }
@@ -140,4 +175,28 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ohanashi-setup
-          path: pkg/ohanashi-setup.exe
+          path: |
+            pkg/ohanashi-setup.exe
+            pkg/version.txt
+
+  # v で始まるタグ: zip とインストーラー(ohanashi-setup-版.exe)を付けた GitHub Release を作る。
+  # 入れたアプリは、これを見て ⚙ に新しい版を出す(--update-from-releases)
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: 出来
+      - name: GitHub Release を作る
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          v=$(cat 出来/ohanashi-setup/version.txt)
+          mv 出来/ohanashi-setup/ohanashi-setup.exe "出来/ohanashi-setup-$v.exe"
+          gh release create "$TAG" --repo "${{ github.repository }}" --title "$TAG" --generate-notes \
+            "出来/ohanashi-setup-$v.exe" 出来/ohanashi-ollama-windows-x64/ohanashi-ollama-windows-x64.zip

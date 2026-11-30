@@ -1582,10 +1582,28 @@ function 版表示(i) {
 
 let 起動時 = 0;
 
+// --- 新しい版に更新する(インストーラーで入れたとき。#110) ---
+// 起動したときと1日に1回、GitHub Releases に新しい版があるかを見て、あれば ⚙ に出す。
+// 押すと、アプリがインストーラーを取ってきて黙って入れ、インストーラーがアプリを動かし直す(管理する人だけ)
+let 版更新 = false;
+
+async function 新版確認() {
+  let u;
+  try { u = await API("update"); } catch { return; }
+  $("更新欄").hidden = false;
+  $("再起動").hidden = !u.available;
+  if (u.available) {
+    $("再起動").textContent = `⬇ 版 ${u.latest} にして再起動`;
+    $("更新状態").textContent = `新しい版 ${u.latest} があります(今は ${u.current})`;
+  } else {
+    $("更新状態").textContent = u.error ? `版 ${u.current}(新しい版を見られませんでした: ${u.error})` : `版 ${u.current}(新しい版はありません)`;
+  }
+}
+
 async function 再起動する() {
   $("再起動").disabled = true;
-  $("更新状態").textContent = "更新しています…";
-  try { await API("restart", "POST"); } catch (e) { $("更新状態").textContent = `頼めませんでした: ${e.message}`; $("再起動").disabled = false; return; }
+  $("更新状態").textContent = 版更新 ? "新しい版を取ってきています…" : "更新しています…";
+  try { await API(版更新 ? "update" : "restart", "POST"); } catch (e) { $("更新状態").textContent = `頼めませんでした: ${e.message}`; $("再起動").disabled = false; return; }
   for (let 回 = 0; 回 < 300; 回++) {
     await new Promise((r) => setTimeout(r, 1000));
     let i;
@@ -1593,7 +1611,7 @@ async function 再起動する() {
     if (i.started !== 起動時) { location.reload(); return; }
     if (i.update.startsWith("失敗")) { 版表示(i); $("再起動").disabled = false; return; }
   }
-  $("更新状態").textContent = "時間がかかっています。起動.sh の画面を見てください";
+  $("更新状態").textContent = 版更新 ? "時間がかかっています。スタートメニューから おはなし を動かしてください" : "時間がかかっています。起動.sh の画面を見てください";
   $("再起動").disabled = false;
 }
 $("再起動").addEventListener("click", 再起動する);
@@ -1735,6 +1753,11 @@ $("帳調べ直す").addEventListener("click", () => 帳調べ直す(""));
     }
     起動時 = i.started;
     if (i.restart) { $("更新欄").hidden = false; 版表示(i); }
+    if (i.releaseUpdates) {
+      版更新 = true;
+      新版確認();
+      setInterval(新版確認, 24 * 60 * 60 * 1000);
+    }
     if (i.github) {
       GitHubボタン.disabled = false;
       GitHubボタン.title = "押してあると、モデルが会話のリポジトリ(⚙ で足す)を GitHub から読みます";

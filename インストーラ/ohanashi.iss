@@ -4,7 +4,7 @@
 ;   - Podman: 「砂場と検索を使う」に印があり、Podman も Docker もなければ、公式の MSI を取ってきて、黙って入れる(Podman 6 は利用者ごとに入り、管理者は要らない)
 ;   - WSL: Podman を入れて WSL がなければ、wsl --install --no-distribution(管理者の確認が1回)。再起動が要るので、再起動のあとにアプリが1回動くようにする(RunOnce)
 ; Podman の仮想マシン(podman machine init/start)・砂場のイメージ・SearXNG・モデルは、アプリが起動のときと「はじめる準備」で用意する。
-; 試すとき(CI)は /skipdeps=1 で、取ってくる・入れるのを飛ばす。
+; 試すとき(CI)は /skipdeps=1 で、取ってくる・入れるのを飛ばす。アプリの ⚙ から更新するときは /VERYSILENT /relaunch=1 で動かす(#110)。
 ; 黙って入れるときの細かい動き(Podman の MSI の入る場所など)は、出す前に Windows の機械で確かめる。
 
 #ifndef AppVersion
@@ -19,7 +19,9 @@
 #define OllamaURL "https://ollama.com/download/OllamaSetup.exe"
 #define PodmanURL "https://github.com/containers/podman/releases/latest/download/podman-installer-windows-amd64.msi"
 ; ショートカットと、入れたあとに動かすときの引数(#104)。会話と作業フォルダは入れた場所の外にしまうので、入れ直し・更新しても消えない
-#define AppArgs '--open --screen ""{app}\画面"" --db ""{localappdata}\ohanashi\ohanashi.db"" --work ""{localappdata}\ohanashi\作業""'
+; --update-from-releases で、画面(⚙)から GitHub Releases の新しい版に更新できる(#110)。更新のあとに動かし直すときは、ブラウザを開き直さない(--open なし)
+#define RunArgs '--update-from-releases --screen ""{app}\画面"" --db ""{localappdata}\ohanashi\ohanashi.db"" --work ""{localappdata}\ohanashi\作業""'
+#define AppArgs '--open ' + RunArgs
 
 [Setup]
 AppId={{8E3C6F7A-0B57-4C1E-9D3B-5A2F1C7D9E41}
@@ -42,6 +44,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\ohanashi-ollama.exe
 UninstallDisplayName=おはなし
+; 更新のとき、動いているアプリを閉じてから入れる(アプリの ⚙ からの更新は /FORCECLOSEAPPLICATIONS を付ける)
+CloseApplications=force
+RestartApplications=no
 
 [Languages]
 Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
@@ -79,6 +84,8 @@ Name: "{userdesktop}\おはなし"; Filename: "{app}\ohanashi-ollama.exe"; Param
 
 [Run]
 Filename: "{app}\ohanashi-ollama.exe"; Parameters: "{#AppArgs}{code:EngineArg}"; WorkingDir: "{app}"; Description: "{cm:Launch}"; Flags: nowait postinstall skipifsilent runminimized; Check: not WslPending
+; アプリの ⚙ から更新したとき(/relaunch=1)は、黙って入れたあとに動かし直す
+Filename: "{app}\ohanashi-ollama.exe"; Parameters: "{#RunArgs}"; WorkingDir: "{app}"; Flags: nowait runminimized; Check: Relaunch
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/c taskkill /im ohanashi-ollama.exe /f"; Flags: runhidden; RunOnceId: "StopApp"
@@ -92,6 +99,11 @@ var
 function SkipDeps: Boolean;
 begin
   Result := ExpandConstant('{param:skipdeps|0}') = '1';
+end;
+
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:relaunch|0}') = '1';
 end;
 
 function OllamaInstalled: Boolean;
@@ -210,7 +222,7 @@ begin
     WslPendingFlag := True;
     // 再起動のあとに1回だけ、おはなしを動かす(Podman の仮想マシンなどは、アプリが続きを用意する)
     RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\RunOnce', 'ohanashi',
-      '"' + ExpandConstant('{app}\ohanashi-ollama.exe') + '" ' + ExpandConstant('--open --screen "{app}\画面" --db "{localappdata}\ohanashi\ohanashi.db" --work "{localappdata}\ohanashi\作業"'));
+      '"' + ExpandConstant('{app}\ohanashi-ollama.exe') + '" ' + ExpandConstant('--open --update-from-releases --screen "{app}\画面" --db "{localappdata}\ohanashi\ohanashi.db" --work "{localappdata}\ohanashi\作業"'));
   end else
     Log('wsl --install: exit code ' + IntToStr(Code));
 end;
