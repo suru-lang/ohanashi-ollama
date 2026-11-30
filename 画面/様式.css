@@ -159,6 +159,15 @@ select { max-width: 40%; padding: 5px 8px; border: 1px solid var(--線); border-
 #知らせ { padding: 8px 16px; font-size: 0.9rem; }
 #知らせ.案内 { background: var(--面); color: var(--淡); border-bottom: 1px solid var(--線); }
 #知らせ.誤り { background: color-mix(in srgb, var(--誤) 12%, var(--面)); color: var(--誤); }
+/* はじめる準備: 足りないもの(Ollama・モデル・砂場・ウェブ検索)と、その用意のしかた */
+#準備 { padding: 10px 16px; font-size: 0.9rem; background: var(--面); border-bottom: 1px solid var(--線); }
+#準備 .準備頭 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#準備一覧 { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+#準備一覧 li { display: flex; gap: 8px; align-items: baseline; }
+#準備一覧 .印 { flex: none; width: 1.4em; text-align: center; }
+#準備一覧 .済 { color: var(--淡); }
+#準備一覧 code { font-size: 0.85em; }
+#準備 a { color: var(--主); }
 
 #会話 {
   flex: 1;

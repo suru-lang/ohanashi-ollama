@@ -77,6 +77,7 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--research-max-size GB` | The upper limit on the size of the researching model (GB; doesn't apply to a named model) | None |
 | `--no-research` | Don't research the model notebook (only record size and capabilities) | Research (when web search is available) |
 | `--no-web-tools` | Don't give models the tools to search the web (`web_search` and `web_fetch`) | Give them (when web search is available and the model can use tools) |
+| `--open` | Open the page in the default browser after starting (with the setup key when there is no account yet) | Don't open |
 
 ### Running with 起動.sh (restart from the page, update on new commits)
 
@@ -116,6 +117,14 @@ To use the page, you log in with a name and password.
 5. The GitHub token (`GITHUB_TOKEN`), "🔄 最新にして再起動" (update and restart), and editing and re-researching the model notebook are for the administrator only
 
 A login lasts 30 days. Changing your password ends logins on other machines. If someone forgets their password, the administrator can change it under "アカウント".
+
+### Opening the browser and the setup checklist
+
+With `--open`, the app opens the page in the default browser when it starts (`start` on Windows, `open` on macOS, `xdg-open` elsewhere). The Windows installer's shortcut will use it.
+
+1. If there is no account yet, it opens `http://localhost:port/#setup=setup key`. The login page puts the key into the form, hides the key field and removes it from the address bar, so you only choose a name and password. The part after `#` is not sent to the server, so the key does not appear in requests or logs
+2. Anyone who opens the page without that URL still needs the key from the terminal. The page never shows the key (with Tailscale Serve, other machines also reach the app from 127.0.0.1)
+3. Above the conversation, "はじめる準備" ("getting ready") lists Ollama, models, the sandbox and web search, with a ✓ for what is ready and how to set up what is missing. "あとで" ("later") hides it until the set of missing things changes
 
 ### Modes and the model notebook
 
@@ -412,8 +421,9 @@ The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:
 | [GitHub道具.suru](GitHub道具.suru) | The GitHub tools (reading repositories, trees, files and issues; writing issues and PRs) and permissions for the conversation's repositories |
 | [GitHub作業.suru](GitHub作業.suru) | Tools that clone into the sandbox's work folder and commit and push changes (git runs locally) |
 | [設定.suru](設定.suru) | Startup arguments and `OLLAMA_HOST`, `OLLAMA_API_KEY`, `SEARXNG_URL`, `GITHUB_TOKEN` |
+| [ブラウザ.suru](ブラウザ.suru) | Opens the page in the default browser after starting (`--open`) |
 | [起動.sh](起動.sh) | Builds and runs, and updates and restarts when asked from the page or when there are new commits |
-| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
+| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `準備.js` shows the setup checklist, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | [pdf.js](https://github.com/mozilla/pdf.js) for extracting PDF text (`legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` and `cmaps/` of pdfjs-dist 4.10.38; Apache-2.0, [LICENSE](画面/外/pdfjs/LICENSE)) |
 
 Dependencies are [suru-lang/http](https://github.com/suru-lang/http) (HTTP, WebSocket, HTTP and HTTPS clients), [suru-lang/sqlite](https://github.com/suru-lang/sqlite), [suru-lang/github](https://github.com/suru-lang/github) (the GitHub API) and [suru-lang/ollama](https://github.com/suru-lang/ollama) (the Ollama API).

@@ -77,6 +77,7 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--research-max-size GB` | 調べるモデルの大きさの上限(GB。指名したモデルには効かない) | なし |
 | `--no-research` | モデル帳を調べない(大きさ・能力だけ記録する) | 調べる(ウェブ検索が使えるとき) |
 | `--no-web-tools` | モデルにウェブを調べる道具(`web_search`・`web_fetch`)を渡さない | 渡す(ウェブ検索が使えて、モデルが道具を使えるとき) |
+| `--open` | 起動したら既定のブラウザで画面を開く(まだアカウントがなければ、はじめの鍵を付けて) | 開かない |
 
 ### 起動.sh で動かす(画面から再起動・新しいコミットで更新)
 
@@ -116,6 +117,14 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 5. GitHub の鍵(`GITHUB_TOKEN`)と「🔄 最新にして再起動」とモデル帳の手直し・調べ直しは、管理する人だけが使えます
 
 ログインは 30 日続きます。合言葉を変えると、ほかの機械のログインは終わります。合言葉を忘れたときは、管理する人が「アカウント」で変えられます。
+
+### ブラウザを開く・はじめる準備
+
+`--open` を付けると、起動したときに既定のブラウザで画面を開きます(Windows は `start`、macOS は `open`、ほかは `xdg-open`)。Windows のインストーラーのショートカットが使う予定です。
+
+1. まだアカウントがなければ、`http://localhost:ポート/#setup=はじめの鍵` を開きます。ログインの画面が鍵を欄に入れ、鍵の欄を隠し、アドレスの欄から消すので、名前と合言葉を決めるだけで済みます。`#` の後ろはサーバーに送られないので、鍵は要求や記録に載りません
+2. その URL でなく画面を開いた人には、今までどおり端末の鍵が要ります。画面が鍵を見せることはしません(Tailscale Serve では、ほかの機械からも 127.0.0.1 から来るため)
+3. 会話の上の「はじめる準備」に、Ollama・モデル・砂場・ウェブ検索を並べ、そろったものに ✓ を、足りないものに用意のしかたを出します。「あとで」を押すと、足りないものの組が変わるまで出しません
 
 ### モードとモデル帳
 
@@ -412,8 +421,9 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [GitHub道具.suru](GitHub道具.suru) | GitHub の道具(リポジトリ・ツリー・ファイル・issue を読む、issue と PR を書く)と、会話のリポジトリの許し |
 | [GitHub作業.suru](GitHub作業.suru) | 砂場の作業フォルダに clone し、変えたものを commit して push する道具(git は手元で動かす) |
 | [設定.suru](設定.suru) | 起動の引数と `OLLAMA_HOST`・`OLLAMA_API_KEY`・`SEARXNG_URL`・`GITHUB_TOKEN` |
+| [ブラウザ.suru](ブラウザ.suru) | 起動したあと、既定のブラウザで画面を開く(`--open`) |
 | [起動.sh](起動.sh) | 作って動かし、画面から頼まれたときや新しいコミットがあるときに更新して動かし直す |
-| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
+| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`準備.js` ははじめる準備、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | PDF の文を取り出す [pdf.js](https://github.com/mozilla/pdf.js)(pdfjs-dist 4.10.38 の `legacy/build/pdf.min.mjs`・`pdf.worker.min.mjs` と `cmaps/`。Apache-2.0、[LICENSE](画面/外/pdfjs/LICENSE)) |
 
 依存は [suru-lang/http](https://github.com/suru-lang/http)(HTTP・WebSocket・HTTP と HTTPS のクライアント)と [suru-lang/sqlite](https://github.com/suru-lang/sqlite) と [suru-lang/github](https://github.com/suru-lang/github)(GitHub の API)と [suru-lang/ollama](https://github.com/suru-lang/ollama)(Ollama の API)です。
