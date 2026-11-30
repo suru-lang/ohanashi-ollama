@@ -5,21 +5,21 @@
   const 本文上限 = 100;
   const 印群 = ["✅ ", "⚠️ "];
 
-  // Markdown の記号を除いて、1行の文にする。コードの塊は「(コード)」にする
-  function コードを除く(文) {
+  // Markdown の記号を除いて、1行の文にする。コードの塊は コード文(はじめは「(コード)」)にする
+  function コードを除く(文, コード文) {
     const 出 = [];
     let 柵 = null;
     for (const 行 of 文.split("\n")) {
       const m = 行.match(/^\s*(```+|~~~+)/);
       if (柵) { if (m && m[1].startsWith(柵)) 柵 = null; continue; }
-      if (m) { 柵 = m[1]; 出.push("(コード)"); continue; }
+      if (m) { 柵 = m[1]; if (コード文) 出.push(コード文); continue; }
       出.push(行);
     }
     return 出.join("\n");
   }
 
-  function 平文にする(文) {
-    return コードを除く((文 || "").replace(/\r\n?/g, "\n"))
+  function 平文にする(文, コード文 = "(コード)") {
+    return コードを除く((文 || "").replace(/\r\n?/g, "\n"), コード文)
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/`+([^`]*)`+/g, "$1")
       .replace(/^\s{0,3}#{1,6}\s+/gm, "")

@@ -744,6 +744,8 @@ function 発言を足す(役, 内容, 添付群) {
     留.title = "この答えを会話のメモに足します。メモは、この会話のどのスレッドでもモデルが読みます";
     留.addEventListener("click", () => メモに足す(el));
     道具.append(留);
+    const 読 = typeof 読むボタン === "function" ? 読むボタン(el) : null;
+    if (読) 道具.append(読);
   }
   el.append(道具);
   会話欄.append(el);
@@ -1310,6 +1312,7 @@ async function 答えてもらう() {
   送受中にする(false);
   if (誤り) 失敗を出す(誤り, !答え);
   終わりを知らせる({ 題, 答え, 誤り, 止めた, 会話: 会話番号, スレッド: 番号 });
+  if (答え && !止めた && typeof 終わりを読む === "function") 終わりを読む(答え);
   await 会話読み直す();
   一覧読込();
   文脈読込();

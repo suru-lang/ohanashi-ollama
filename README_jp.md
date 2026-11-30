@@ -224,6 +224,14 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 - 道具を使えないモデルには、サーバーの道具を渡しません(そう知らせます)
 - 標準入出力(stdio)で動くサーバーは、まだ直にはつなげません。[mcp-proxy](https://github.com/sparfenyuk/mcp-proxy) などで HTTP にしてください
 
+### 声で話す・読み上げる
+
+- 入力欄の 🎤 を押して話すと、声を文字にして入力欄に書きます。もう一度押すと止めます(送っても止まります)。言葉は画面の言語(日本語)です
+- 答えの下の「🔊 読む」で、答えを読み上げます。途中経過・コード・出典は飛ばします。⚙ の「🔊 答えが終わったら読み上げる」に印を付けると、答えが終わるたびに読みます(このブラウザの設定)
+- どちらもブラウザの機能(Web Speech API)で、使えないブラウザでは出ません(声の入力は、Firefox などにはありません)
+- 🎤 は、localhost か https で開いたときだけ使えます。ほかの機械からは「ほかの機械から https で開く(Tailscale Serve)」を見てください
+- **Chrome や Edge の声の入力は、音をブラウザの会社(Google・Microsoft)のサーバーに送って文字にします。** 声を手元から出したくないときは 🎤 を使わないでください(Safari は端末の中で文字にできることがあります)。読み上げは、端末の声で行います
+
 ### ウェブで調べる
 
 ウェブ検索には、自分で動かす [SearXNG](https://docs.searxng.org/) か、[Ollama の web 検索 API](https://docs.ollama.com/capabilities/web-search) を使います。両方あれば SearXNG を使います。どちらもないと「🌐 ウェブ」のボタンは押せません。
@@ -363,6 +371,7 @@ node 道具/道試験.js          # 画面の道(#会話/スレッド)の試験
 node 道具/頁試験.js          # PDF の文字のないページを画像にするところの試験
 node 道具/通知試験.js        # 答えが終わったときの通知の中身とタブの題の印の試験
 node 道具/文脈試験.js        # 文脈の長さの目盛り(見積もり・段・選択肢)の試験
+node 道具/声試験.js          # 読み上げる文の作り方と区切り方の試験
 ```
 
 本物の LLM の代わりに、決まった答えを返す偽の Ollama([道具/偽Ollama.suru](道具/偽Ollama.suru))で、全部を動かして確かめられます。
@@ -400,7 +409,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [GitHub作業.suru](GitHub作業.suru) | 砂場の作業フォルダに clone し、変えたものを commit して push する道具(git は手元で動かす) |
 | [設定.suru](設定.suru) | 起動の引数と `OLLAMA_HOST`・`OLLAMA_API_KEY`・`SEARXNG_URL`・`GITHUB_TOKEN` |
 | [起動.sh](起動.sh) | 作って動かし、画面から頼まれたときや新しいコミットがあるときに更新して動かし直す |
-| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
+| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | PDF の文を取り出す [pdf.js](https://github.com/mozilla/pdf.js)(pdfjs-dist 4.10.38 の `legacy/build/pdf.min.mjs`・`pdf.worker.min.mjs` と `cmaps/`。Apache-2.0、[LICENSE](画面/外/pdfjs/LICENSE)) |
 
 依存は [suru-lang/http](https://github.com/suru-lang/http)(HTTP・WebSocket・HTTP と HTTPS のクライアント)と [suru-lang/sqlite](https://github.com/suru-lang/sqlite) と [suru-lang/github](https://github.com/suru-lang/github)(GitHub の API)と [suru-lang/ollama](https://github.com/suru-lang/ollama)(Ollama の API)です。
@@ -723,6 +732,13 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 5. **読むだけかは、サーバーの印で決める。** 「読むだけ」のサーバーは、`readOnlyHint` が付いた道具だけを渡します。印のない道具は、変えるかもしれないので渡しません。GitHub のリポジトリの「読み書き」と同じ考え方です。
 6. **`tools/list` の続き(`nextCursor`)は読まない。** はじめのページの道具だけを渡します。モデルに渡す道具は少ないほうがよいからです。
 
+### 声
+
+1. **ブラウザの機能だけで作る。** 声の入力は `SpeechRecognition`、読み上げは `speechSynthesis` で、サーバーは変えません。手元の音声モデル(whisper など)は、入れるものが大きいので、まだ使いません。
+2. **声の行き先を書いておく。** Chrome の声の入力は音を Google に送るので、使い方の節に太字で書きます。ほかは手元で動くおはなしで、ここだけが外へ出るからです。
+3. **声は入力欄に書くだけで、送らない。** 聞き違いを直してから送れるようにです。
+4. **読み上げは短く区切って渡す。** 長い文を一度に渡すと途中で止まるブラウザがあるので、文の切れ目で 200 字までにまとめて、順に読ませます。
+
 ## 今後の候補
 
 - 画面のファイルを実行ファイルに入れて、どのフォルダからでも起動できるようにする
@@ -738,6 +754,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 - 決まり: 問いの中で `@名前` と書くと、その問いのときだけ決まりを読む。決まりを Markdown のファイルに書き出す・読み込む
 - 資料: 言葉の検索(SQLite FTS5)と混ぜる、スキャンしたページを OCR で読む、大きな集まりのためのベクトルの索引
 - MCP: stdio のサーバーを砂場で動かす、変える道具を使う前に確かめる、サーバーのリソースとプロンプトも使う
+- 声: 手元の音声モデル(whisper)で声を文字にして、声を外へ出さない。読む声と速さを選ぶ
 - ログイン: Tailscale Serve の身元(`Tailscale-User-Login`)で合言葉を省く、管理する人を増やす、人ごとの GitHub の鍵
 
 ## ライセンス
