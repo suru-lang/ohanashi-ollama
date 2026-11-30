@@ -72,22 +72,23 @@ jobs:
         if: always()
         run: cat 出力/アプリ.log 出力/偽Ollama.log || true
       - name: 実行ファイルと DLL と 画面 を固める
+        # ntldd は日本語の道を読めないので、ASCII のフォルダ pkg で固める
         run: |
-          mkdir -p 包/ohanashi-ollama
-          cp 出力/ohanashi-ollama.exe 包/ohanashi-ollama/
-          cp -r 画面 包/ohanashi-ollama/
+          mkdir -p pkg/ohanashi-ollama
+          cp 出力/ohanashi-ollama.exe pkg/ohanashi-ollama/
+          cp -r 画面 pkg/ohanashi-ollama/
           # Windows 自身のものでない DLL(UCRT64 の bin にあるもの)を隣に写す
-          ntldd -R 出力/ohanashi-ollama.exe | tee 出力/dll.txt
-          grep -io '[a-z]:[^ ]*ucrt64[^ ]*\.dll' 出力/dll.txt | sort -u | while read -r d; do cp "$(cygpath -u "$d")" 包/ohanashi-ollama/; done
-          ls -la 包/ohanashi-ollama
-          (cd 包 && zip -qr ohanashi-ollama-windows-x64.zip ohanashi-ollama)
-          du -h 包/ohanashi-ollama-windows-x64.zip
+          (cd pkg/ohanashi-ollama && ntldd -R ohanashi-ollama.exe) | tee pkg/dll.txt
+          grep -io '[a-z]:[^ ]*ucrt64[^ ]*\.dll' pkg/dll.txt | sort -u | while read -r d; do cp "$(cygpath -u "$d")" pkg/ohanashi-ollama/; done
+          ls -la pkg/ohanashi-ollama
+          (cd pkg && zip -qr ohanashi-ollama-windows-x64.zip ohanashi-ollama)
+          du -h pkg/ohanashi-ollama-windows-x64.zip
       - name: 固めたものが MSYS2 の外でも動くか
         shell: pwsh
         run: |
           $env:PATH = "C:\Windows\system32;C:\Windows"
           $d = "$env:RUNNER_TEMP\試し"
-          Expand-Archive 包/ohanashi-ollama-windows-x64.zip $d
+          Expand-Archive pkg/ohanashi-ollama-windows-x64.zip $d
           $p = Start-Process -FilePath "$d\ohanashi-ollama\ohanashi-ollama.exe" -ArgumentList "--ollama","http://127.0.0.1:11435","--db","$d\試し.db","--port","8092","--screen","$d\ohanashi-ollama\画面" -PassThru -RedirectStandardOutput "$d\out.log" -RedirectStandardError "$d\err.log"
           $ok = $false
           for ($i = 0; $i -lt 50; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8092/; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch { Start-Sleep -Milliseconds 200 } }
@@ -97,4 +98,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ohanashi-ollama-windows-x64
-          path: 包/ohanashi-ollama-windows-x64.zip
+          path: pkg/ohanashi-ollama-windows-x64.zip
