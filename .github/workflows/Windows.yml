@@ -1,0 +1,99 @@
+# Windows: MSYS2 の UCRT64 の clang と lld で ohanashi-ollama を作り、偽の Ollama を相手に動かして、
+# 画面・ログイン・答えが Linux と同じに出るかを確かめます。作ったものと、要る DLL と 画面/ を固めて残します。
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          install: >-
+            mingw-w64-ucrt-x86_64-clang
+            mingw-w64-ucrt-x86_64-lld
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-ntldd
+            curl
+            zip
+      - name: kumu と suruc を入れる
+        shell: pwsh
+        env:
+          GOPROXY: direct
+        run: |
+          go install github.com/suru-lang/suru/cmd/kumu@main
+          go install github.com/suru-lang/suru/cmd/suruc@main
+      - name: 作る
+        run: |
+          export PATH="$(cygpath -u "$(go env GOPATH)")/bin:$PATH"
+          kumu 作る
+          suruc 道具/偽Ollama.suru -o 出力/偽Ollama
+          ls -la 出力
+      - name: 偽の Ollama を相手に動かす
+        run: |
+          ./出力/偽Ollama.exe 11435 > 出力/偽Ollama.log 2>&1 &
+          OLLAMA_API_KEY=試し鍵 ./出力/ohanashi-ollama.exe --ollama http://127.0.0.1:11435 --db 出力/試し.db --port 8090 --web-search http://127.0.0.1:11435/api/web_search --no-research > 出力/アプリ.log 2>&1 &
+          for i in $(seq 100); do curl -s -o /dev/null http://127.0.0.1:8090/ && break; sleep 0.2; done
+          cat 出力/アプリ.log
+          sh 道具/試しログイン.sh 8090 出力/アプリ.log
+          B=http://127.0.0.1:8090
+          J=出力/クッキー8090
+          curl -s -o /dev/null -w '%{http_code} %{content_type}\n' $B/ | grep -x '200 text/html; charset=utf-8'
+          curl -s -b $J $B/api/auth | grep -F '"name":"試し","admin":true'
+          curl -s -b $J $B/api/models | grep -F '"models":["偽","偽-考える","偽-見える","偽-大"]'
+          curl -s -b $J -X POST -d '{"model":"偽"}' $B/api/conversations | grep -F '"id":1'
+          curl -s -b $J -X POST -d '{"role":"user","content":"やあ"}' $B/api/conversations/1/messages | grep -F '"title":"やあ"'
+          curl -s -b $J -X POST -d '{"conversation":1}' $B/api/chat | tee 出力/答え
+          [ "$(grep -o '"content":"[^"]*"' 出力/答え | sed 's/"content":"//; s/"$//' | tr -d '\n')" = "おうむ返し: やあ" ]
+          curl -s -b $J -X POST -d '{"role":"user","content":"天気"}' $B/api/conversations/1/messages > /dev/null
+          curl -s -b $J -X POST -d '{"conversation":1,"web":true}' $B/api/chat | tee 出力/検索答え
+          head -1 出力/検索答え | grep -F '{"sources":[{"title":"天気 の結果 1","url":"https://example.com/1"}'
+      - name: 動かしたときの記録
+        if: always()
+        run: cat 出力/アプリ.log 出力/偽Ollama.log || true
+      - name: 実行ファイルと DLL と 画面 を固める
+        run: |
+          mkdir -p 包/ohanashi-ollama
+          cp 出力/ohanashi-ollama.exe 包/ohanashi-ollama/
+          cp -r 画面 包/ohanashi-ollama/
+          # Windows 自身のものでない DLL(UCRT64 の bin にあるもの)を隣に写す
+          ntldd -R 出力/ohanashi-ollama.exe | tee 出力/dll.txt
+          grep -io '[a-z]:[^ ]*ucrt64[^ ]*\.dll' 出力/dll.txt | sort -u | while read -r d; do cp "$(cygpath -u "$d")" 包/ohanashi-ollama/; done
+          ls -la 包/ohanashi-ollama
+          (cd 包 && zip -qr ohanashi-ollama-windows-x64.zip ohanashi-ollama)
+          du -h 包/ohanashi-ollama-windows-x64.zip
+      - name: 固めたものが MSYS2 の外でも動くか
+        shell: pwsh
+        run: |
+          $env:PATH = "C:\Windows\system32;C:\Windows"
+          $d = "$env:RUNNER_TEMP\試し"
+          Expand-Archive 包/ohanashi-ollama-windows-x64.zip $d
+          $p = Start-Process -FilePath "$d\ohanashi-ollama\ohanashi-ollama.exe" -ArgumentList "--ollama","http://127.0.0.1:11435","--db","$d\試し.db","--port","8092","--screen","$d\ohanashi-ollama\画面" -PassThru -RedirectStandardOutput "$d\out.log" -RedirectStandardError "$d\err.log"
+          $ok = $false
+          for ($i = 0; $i -lt 50; $i++) { try { $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8092/; if ($r.StatusCode -eq 200) { $ok = $true; break } } catch { Start-Sleep -Milliseconds 200 } }
+          Get-Content "$d\out.log","$d\err.log"
+          Stop-Process -Id $p.Id
+          if (-not $ok) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ohanashi-ollama-windows-x64
+          path: 包/ohanashi-ollama-windows-x64.zip
