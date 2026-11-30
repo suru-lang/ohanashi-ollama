@@ -31,6 +31,7 @@
 #   GET  /repos/o/empty … 空のリポジトリ(枝がない)
 #   GET  /user/repos … 鍵で使えるリポジトリ o/r・x/y・p/Tools
 #   POST /repos/o/r/issues・PATCH /repos/o/r/issues/1・POST /repos/o/r/pulls … issue #7 を作った・#1 を直した・PR #12 を作った答え。title に、届いた本文の JSON をそのまま入れる
+#                       道具に mcp1_echo があれば「MCP で」で「やあ」の mcp1_echo を、mcp1_add_note があれば「MCP でメモ」で「牛乳」の mcp1_add_note を返す
 #   POST /api/embed   … モデル「偽-埋め」だけが、文ごとに [「猫」の数, 「犬」の数, 1] を返す。ほかのモデルは 400
 #                       道具に search_documents があれば、「資料で」を含む問いで「猫」の search_documents を返す。
 #                       資料から探した結果の指示があれば、答えの終わりに「 [資料あり]」を付ける
@@ -139,6 +140,8 @@ j を 書番にする とは
   そうでなければ もし 役 = 「tool」 かつ 内容 が 「をウェブで検索した結果です」 を 含有である かつ 発言文 が 「ページも読んで」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"web_fetch","arguments":{"url":"http://127.0.0.1:11435/api/version"}}}]},"done":false}」
   そうでなければ もし 役 ≠ 「user」 ならば 「」
   そうでなければ もし 道具文 が 「"name":"remember"」 を 含有である かつ 内容 が 「覚えて」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"remember","arguments":{"fact":"好きな色は青"}}}]},"done":false}」
+  そうでなければ もし 道具文 が 「"name":"mcp1_add_note"」 を 含有である かつ 内容 が 「MCP でメモ」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"mcp1_add_note","arguments":{"note":"牛乳"}}}]},"done":false}」
+  そうでなければ もし 道具文 が 「"name":"mcp1_echo"」 を 含有である かつ 内容 が 「MCP で」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"mcp1_echo","arguments":{"text":"やあ"}}}]},"done":false}」
   そうでなければ もし 道具文 が 「"name":"search_documents"」 を 含有である かつ 内容 が 「資料で」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"search_documents","arguments":{"query":"猫"}}}]},"done":false}」
   そうでなければ もし 道具文 が 「"name":"forget"」 を 含有である かつ 内容 が 「忘れて」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"forget","arguments":{"id":1}}}]},"done":false}」
   そうでなければ もし 道具文 が 「"name":"web_search"」 を 含有である かつ 内容 が 「調べて」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"web_search","arguments":{"query":"天気"}}}]},"done":false}」

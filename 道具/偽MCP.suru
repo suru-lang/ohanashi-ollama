@@ -1,0 +1,63 @@
+# 試験のための偽の MCP サーバー(Streamable HTTP)
+#   suru 道具/偽MCP.suru [ポート]      … 既定のポートは 11446
+# 道:
+#   POST /mcp     … JSON で答える。initialize で Mcp-Session-Id「s1」を返し、後の要求にそれがなければ 400
+#   POST /sse     … 同じことを SSE(text/event-stream)で答える
+#   POST /secure  … 見出し Authorization が「Bearer 試し鍵」でなければ 401。ほかは /mcp と同じ
+# 道具: echo(読むだけ。text を「こだま: 」を付けて返す)、add_note(変える。「メモを足しました: 」と返す)、broken(isError で返す)
+# id のない通知(notifications/initialized)には 202
+
+「標準」 を 読み込んで 使う
+「JSON」 を 読み込んで 使う
+「HTTP」 を 読み込む
+「環境」 を 読み込む
+
+JSON を 文字値取得する は 文字列 を 返す
+（s という JSON文字列） を 文字値取得する とは s
+v を 文字値取得する とは 「」
+
+（JSON と 文字列） の 成否 を 解析値にする は JSON を 返す
+（v という 成功） を 解析値にする とは v
+（e という 失敗） を 解析値にする とは JSON無
+
+道具一覧文 とは 「{"tools":[{"name":"echo","description":"Echo back the text","inputSchema":{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]},"annotations":{"readOnlyHint":true}},{"name":"add_note","description":"Add a note","inputSchema":{"type":"object","properties":{"note":{"type":"string"}},"required":["note"]},"annotations":{"readOnlyHint":false}},{"name":"broken","description":"Always fails","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":true}}]}」
+
+# 方法と引数から、result か error の JSON の文(id は呼んだ側の id のまま)
+JSON を 結果文にする は 文字列 を 返す
+j を 結果文にする とは
+  もし 方法 = 「initialize」 ならば 「{"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"偽MCP","version":"0.0.0"}}」
+  そうでなければ もし 方法 = 「tools/list」 ならば 「{"result":」 + 道具一覧文
+  そうでなければ もし 方法 = 「tools/call」 かつ 名 = 「echo」 ならば 「{"result":{"content":[{"type":"text","text":」 + （（「こだま: 」 + （（引数 から 「text」 を JSON取得する） を 文字値取得する）） の JSON文字列 を JSON文字列にする） + 「}]}」
+  そうでなければ もし 方法 = 「tools/call」 かつ 名 = 「add_note」 ならば 「{"result":{"content":[{"type":"text","text":」 + （（「メモを足しました: 」 + （（引数 から 「note」 を JSON取得する） を 文字値取得する）） の JSON文字列 を JSON文字列にする） + 「}]}」
+  そうでなければ もし 方法 = 「tools/call」 ならば 「{"result":{"content":[{"type":"text","text":"壊れています"}],"isError":true}」
+  そうでなければ 「{"error":{"code":-32601,"message":"Method not found"}」
+ただし 方法 とは （j から 「method」 を JSON取得する） を 文字値取得する
+ただし 名 とは （（j から 「params」 を JSON取得する） から 「name」 を JSON取得する） を 文字値取得する
+ただし 引数 とは （j から 「params」 を JSON取得する） から 「arguments」 を JSON取得する
+
+HTTP内の要求 を 文字列 で MCP応答にする は HTTP内の応答 を 返す
+問い を 道 で MCP応答にする とは
+  もし 道 = 「/secure」 かつ （問い から 「authorization」 を HTTP内の見出し値にする） ≠ 「Bearer 試し鍵」 ならば 401 で 「unauthorized」 を HTTP内の状態応答する
+  そうでなければ もし 番 = JSON無 ならば 202 で 「」 を HTTP内の状態応答する
+  そうでなければ もし 方法 ≠ 「initialize」 かつ （問い から 「mcp-session-id」 を HTTP内の見出し値にする） ≠ 「s1」 ならば 400 で 「Mcp-Session-Id がありません」 を HTTP内の状態応答する
+  そうでなければ もし 道 = 「/sse」 ならば （（（「event: message」 + 改行 + 「data: 」 + 答え + 改行 + 改行） を バイト列にする） を 「text/event-stream」 で HTTP内の種類付応答する） に （「Mcp-Session-Id」 と 「s1」） を HTTP内の見出し追加する
+  そうでなければ （（答え を バイト列にする） を 「application/json」 で HTTP内の種類付応答する） に （「Mcp-Session-Id」 と 「s1」） を HTTP内の見出し追加する
+ただし j とは （問い の 本文 を JSON解析する） を 解析値にする
+ただし 番 とは j から 「id」 を JSON取得する
+ただし 方法 とは （j から 「method」 を JSON取得する） を 文字値取得する
+ただし 素 とは j を 結果文にする
+ただし 答え とは 「{"jsonrpc":"2.0","id":」 + （番 を JSON文字列にする） + 「,」 + （素 から 1 を 先頭削除する） + 「}」
+
+HTTP内の要求 を 案内する は HTTP内の応答 を 返す
+問い を 案内する とは
+  もし 問い の 方法 = 「POST」 かつ （道 = 「/mcp」 または 道 = 「/sse」 または 道 = 「/secure」） ならば 問い を 道 で MCP応答にする
+  そうでなければ 404 で 「Not Found」 を HTTP内の状態応答する
+ただし 道 とは （問い の 道 を 「?」 で 分割する） の 先頭
+
+始めする とは 以下の入出力手順です
+  引数 とは 環境内の引数取得した 結果
+  ポート とは もし 引数 が 空 ならば 11446 そうでなければ 引数 の 先頭 を 数値にする
+  （「偽の MCP サーバーを http://localhost:」 + （ポート を 文字列化する） + 「 で動かします。」） を 表示する
+  ポート を 案内すること で HTTP内の並行待受する
+  以上です
+始めする

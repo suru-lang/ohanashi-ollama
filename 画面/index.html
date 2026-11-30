@@ -121,6 +121,18 @@
       </div>
       <span id="記憶様子" class="淡 小字"></span>
     </details>
+    <details id="MCP欄">
+      <summary class="欄名">🔌 MCP サーバー(会話で使うと、モデルがサーバーの道具を使えます)</summary>
+      <ul id="MCP一覧"></ul>
+      <div class="行 MCP追加" id="MCP追加" hidden>
+        <input id="MCP名" placeholder="名前" aria-label="MCP サーバーの名前" maxlength="50" autocomplete="off">
+        <input id="MCP宛先" placeholder="https://例.jp/mcp" aria-label="MCP サーバーの URL(Streamable HTTP)" autocomplete="off">
+        <input id="MCP鍵" type="password" placeholder="トークン(あれば)" aria-label="Bearer のトークン" autocomplete="off">
+        <label class="並び" title="印を付けると、読むだけでない道具(書く・消すなど)もモデルに渡し、確かめずに使わせます"><input id="MCP書可" type="checkbox"> 変えられる</label>
+        <button id="MCP足す" type="button" class="小">足す</button>
+      </div>
+      <span id="MCP様子" class="淡 小字"></span>
+    </details>
     <details id="資料欄">
       <summary class="欄名">📚 資料(ファイルの集まり。会話に付けると、モデルが探して答えに使います)</summary>
       <ul id="資料一覧"></ul>
@@ -178,5 +190,6 @@
 <script src="頁.js"></script>
 <script src="添付.js"></script>
 <script src="資料.js"></script>
+<script src="MCP.js"></script>
 </body>
 </html>
