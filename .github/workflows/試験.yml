@@ -51,6 +51,12 @@ jobs:
           node 道具/通知試験.js
           node 道具/文脈試験.js
           node 道具/声試験.js
+      - name: 砂場の文書(Excel・PowerPoint)の試験(Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends pandoc
+          pip install openpyxl==3.1.5 python-pptx==1.0.2
+          python3 道具/文書試験.py
       - name: 偽の Ollama を相手に動かす
         run: |
           ~/go/bin/kumu 作る

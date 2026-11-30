@@ -17,7 +17,7 @@
 「プロセス」 を 読み込む
 
 # 名前 は コンテナの名前、像 は Docker のイメージ、網 は --network の値、作業 は手元の作業フォルダ、
-# 文書 はイメージが文書(Word・PDF)を作れるか(make_document を渡すか)
+# 文書 はイメージが文書(Word・PDF・Excel・PowerPoint)を作れるか(make_document を渡すか)
 砂場 とは 名前 と 像 と 網 と 作業 と 文書 の 組
 
 # 砂場の設定(イメージ・ネットワーク・作業フォルダの親・コンテナの名前の頭・文書を作れるか)
@@ -123,7 +123,7 @@ b を 撤去する とは （「docker rm -f 」 + （b の 名前 を 引用す
   そうでなければ 空
 ただし 解析 とは 道具定義文 を JSON解析する
 
-文書道具定義文 とは 「[{"type":"function","function":{"name":"make_document","description":"Make a Word (docx) or PDF document from Markdown in the sandbox, so that the user can download it. Write the whole document in markdown (headings, lists, tables, code blocks, and images by their path under /work). Japanese text is fine.","parameters":{"type":"object","properties":{"format":{"type":"string","enum":["pdf","docx"],"description":"pdf or docx (Word)"},"path":{"type":"string","description":"The output file path under /work, for example 出力/報告.docx. If you leave it out, it is 出力/<title>.<format>"},"markdown":{"type":"string","description":"The whole content of the document in Markdown"},"title":{"type":"string","description":"The title of the document (optional)"}},"required":["format","markdown"]}}}]」
+文書道具定義文 とは 「[{"type":"function","function":{"name":"make_document","description":"Make a Word (docx), PDF, Excel (xlsx) or PowerPoint (pptx) file from Markdown in the sandbox, so that the user can download it. Write the whole content in markdown (headings, lists, tables, code blocks, and images by their path under /work). Japanese text is fine. xlsx: each Markdown table becomes a sheet named after the heading before it; numbers become numbers, and cells starting with = become formulas (like =SUM(B2:B4)). pptx: # is the title slide and each ## starts a new slide with its bullet lists, text, one table or one image.","parameters":{"type":"object","properties":{"format":{"type":"string","enum":["pdf","docx","xlsx","pptx"],"description":"pdf, docx (Word), xlsx (Excel) or pptx (PowerPoint)"},"path":{"type":"string","description":"The output file path under /work, for example 出力/報告.docx. If you leave it out, it is 出力/<title>.<format>"},"markdown":{"type":"string","description":"The whole content of the document in Markdown"},"title":{"type":"string","description":"The title of the document (optional)"}},"required":["format","markdown"]}}}]」
 
 文書道具定義 とは もし 解析 が
   群 という 成功 ならば 群 を 要素群にする
@@ -149,7 +149,7 @@ v を 引数物にする とは v
 
 砂場 を 砂場案内にする は 文字列 を 返す
 b を 砂場案内にする とは 「あなたは、Docker のコンテナ(イメージ 」 + b の 像 + 「、作業フォルダ /work、ネットワーク 」 + 網文 + 「)の中で、道具 run でシェルのコマンドを動かし、道具 write_file でファイルを書けます。コードを頼まれたら、ファイルに書いて実際に動かし、結果を確かめてから答えてください。1つのコマンドは 」 + （時間上限 を 文字列化する） + 「 秒で止まります。/work のリポジトリに OHANASHI.md・AGENTS.md・CLAUDE.md などの決まりのファイルがあれば、それに従ってください。/work に作ったファイルは、答えの下にリンクが出て、利用者が落とせます。」 + 文書文
-ただし 文書文 とは もし b の 文書 ならば 「Word や PDF の文書を頼まれたら、道具 make_document に Markdown で中身を渡して作ってください(pandoc・WeasyPrint・日本語のフォントが入っています)。凝った表や図は、run で python(python-docx・openpyxl・matplotlib)を書いて作ってもかまいません。道具を使わずに『作りました』と書いても、ファイルはできません。」 そうでなければ 「」
+ただし 文書文 とは もし b の 文書 ならば 「Word・PDF の文書、Excel の表、PowerPoint のスライドを頼まれたら、道具 make_document に Markdown で中身を渡して作ってください(pandoc・WeasyPrint・日本語のフォントが入っています)。凝った表や図は、run で python(python-docx・openpyxl・python-pptx・matplotlib)を書いて作ってもかまいません。道具を使わずに『作りました』と書いても、ファイルはできません。」 そうでなければ 「」
 ただし 網文 とは もし b の 網 = 「none」 ならば 「なし(pip install などはできません)」 そうでなければ b の 網 + 「(インターネットにつながります。足りないものは pip install や apt-get install で入れてから使ってください)」
 
 砂場 で JSON を 道具実行する は 道具結果 を 返す 入出力動作
@@ -221,8 +221,8 @@ b に 道 へ 中身 を 書込道具実行する とは 以下の入出力手�
 
 
 # --- 文書を作る(make_document) ---
-# Markdown を /work/.文書/元.md に書き、コンテナの中の /opt/ohanashi/文書.py(砂場/文書.py)で docx か PDF にする。
-# docx は pandoc、PDF は pandoc で HTML にしてから WeasyPrint(見た目は 砂場/文書.css)
+# Markdown を /work/.文書/元.md に書き、コンテナの中の /opt/ohanashi/文書.py(砂場/文書.py)で docx・PDF・xlsx・pptx にする。
+# docx は pandoc、PDF は pandoc で HTML にしてから WeasyPrint(見た目は 砂場/文書.css)、xlsx は openpyxl、pptx は python-pptx
 
 文書時間上限 とは 180
 
@@ -251,7 +251,7 @@ JSON を 文書道にする は 文字列 を 返す
 # 作業フォルダの外や隠しフォルダを指す道は断る(理由。よければ「」)
 文字列 を 文字列 で 文書道検査する は 文字列 を 返す
 道 を 形 で 文書道検査する とは
-  もし 形 ≠ 「pdf」 かつ 形 ≠ 「docx」 ならば 「format は pdf か docx です(」 + 形 + 「 は作れません)」
+  もし （文書形群 が （x を 受け取って x = 形 を 返すこと） で 一部真である） = 偽 ならば 「format は pdf・docx・xlsx・pptx のどれかです(」 + 形 + 「 は作れません)」
   そうでなければ もし 道 が 「/」 で 先頭一致である ならば 「path は /work の中の道にしてください: 」 + 道
   そうでなければ もし （道 を 「/」 で 分割する） が 悪部品であること で 一部真である ならば 「path に .. や . で始まる名前は使えません: 」 + 道
   そうでなければ 「」
@@ -281,15 +281,24 @@ b で 道 を 形 へ 本文 に 題 より 文書作成する とは 以下の�
   以上です
 ただし 名 とは b の 名前 を 引用する
 
-# 文書.py の「pages=N bytes=M」から、「📄 出力/報告.pdf を作りました(3 ページ・48KB)」
+# 文書.py の「pages=N bytes=M」から、「📄 出力/報告.pdf を作りました(3 ページ・48KB)」。N は xlsx ではシート、pptx ではスライドの数
 文字列 を 文字列 で 文字列 から 文書成功にする は 道具結果 を 返す
 道 を 形 で 出力 から 文書成功にする とは 画面 は 文書画面 で 返答 は （文 + 「 The user can download it from the link under your answer. Tell the user that it is ready, in a few words; do not repeat the whole document.」） の 道具結果
 ただし 項 とは （（出力 を 空白除去する） を 改行 で 分割する） の 最後
 ただし 頁 とは 項 を 「pages=」 で 値取出する
 ただし 量 とは 項 を 「bytes=」 で 値取出する
-ただし 文 とは 「📄 」 + 道 + 「 を作りました(」 + （もし 形 = 「pdf」 ならば （頁 を 文字列化する） + 「 ページ・」 そうでなければ 「」） + （量 を 大きさ文にする） + 「)」
+ただし 文 とは 「📄 」 + 道 + 「 を作りました(」 + （形 で 頁 を 数文にする） + （量 を 大きさ文にする） + 「)」
 ただし 文書画面 とは （（「name」 と （「make_document」 の JSON文字列） の JSON項目） と （「path」 と （道 の JSON文字列） の JSON項目） と
     （「format」 と （形 の JSON文字列） の JSON項目） と （「output」 と （文 の JSON文字列） の JSON項目）） の JSON物
+
+文書形群 とは 「pdf」 と 「docx」 と 「xlsx」 と 「pptx」
+
+文字列 で 数 を 数文にする は 文字列 を 返す
+形 で n を 数文にする とは
+  もし 形 = 「pdf」 ならば （n を 文字列化する） + 「 ページ・」
+  そうでなければ もし 形 = 「xlsx」 ならば （n を 文字列化する） + 「 枚のシート・」
+  そうでなければ もし 形 = 「pptx」 ならば （n を 文字列化する） + 「 枚のスライド・」
+  そうでなければ 「」
 
 文字列 を 文字列 で 文字列 から 文書結果にする は 道具結果 を 返す
 道 を 形 で 誤 から 文書結果にする とは 画面 は 誤画面 で 返答 は （文 + 「 Fix the cause and call make_document again. Do not say that the file was made.」） の 道具結果

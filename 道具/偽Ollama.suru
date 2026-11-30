@@ -24,7 +24,7 @@
 #                       道具に remember があれば「覚えて」で「好きな色は青」の remember を、forget があれば「忘れて」で [1] の forget を返す。
 #                       道具に web_search があれば、「調べて」で「天気」の web_search を、「ページも読んで」なら検索の結果のあとに
 #                       web_fetch(http://127.0.0.1:11435/api/version。断られる)を呼ぶ道具の呼び出しを返す
-#                       道具に make_document があれば、「Word にして」で 出力/報告.docx、「PDF にして」で題「四半期の報告」の PDF、「外に作って」で ../外.docx(断られる)を作る道具の呼び出しを返す。
+#                       道具に make_document があれば、「Word にして」で 出力/報告.docx、「PDF にして」で題「四半期の報告」の PDF、「外に作って」で ../外.docx(断られる)、「Excel にして」で 出力/売上.xlsx、「スライドにして」で 出力/紹介.pptx を作る道具の呼び出しを返す。
 #                       「ファイルを書いて」で write_file の 出力/a (1).txt、「作ったふりをして」で道具を使わずに「報告.docx を作成しました」と答える
 #                       (ファイルができていないと頼み直されたら、「言い張って」なら、また作ったと答え、make_document があれば作る)
 #   GET  /user・/repos/o/r/… … GitHub の API の代わり(--github-api でここを指す)。/user は Authorization が「Bearer 試し鍵」でなければ 401
@@ -148,6 +148,8 @@ j を 書番にする とは
   そうでなければ もし 内容 が 「no file was created or changed」 を 含有である ならば もし 発言文 が 「言い張って」 を 含有である ならば 作ふり行 そうでなければ もし 道具文 が 「"name":"make_document"」 を 含有である ならば 文書呼出行 そうでなければ 「{"model":"偽","message":{"role":"assistant","content":"すみません、まだ作っていません"},"done":false}」
   そうでなければ もし 道具文 が 「"name":"make_document"」 を 含有である かつ 内容 が 「Word にして」 を 含有である ならば 文書呼出行
   そうでなければ もし 道具文 が 「"name":"make_document"」 を 含有である かつ 内容 が 「PDF にして」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"make_document","arguments":{"format":"pdf","title":"四半期の報告","markdown":"# 売上\n\n日本語の本文です。\n\n| 月 | 売上 |\n|---|---|\n| 4月 | 100 |\n"}}}]},"done":false}」
+  そうでなければ もし 道具文 が 「"name":"make_document"」 を 含有である かつ 内容 が 「Excel にして」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"make_document","arguments":{"format":"xlsx","path":"出力/売上.xlsx","markdown":"## 月ごと\n\n| 月 | 売上 |\n|---|---:|\n| 4月 | 1,200 |\n| 5月 | 980 |\n| 計 | =SUM(B2:B3) |\n\n## 店\n\n| 店 | 人 |\n|---|---|\n| 東京 | 12 |\n"}}}]},"done":false}」
+  そうでなければ もし 道具文 が 「"name":"make_document"」 を 含有である かつ 内容 が 「スライドにして」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"make_document","arguments":{"format":"pptx","path":"出力/紹介.pptx","title":"紹介","markdown":"# 紹介\n\n## できること\n\n- 会話\n- 砂場\n\n## 数\n\n| 項目 | 値 |\n|---|---|\n| モデル | 12 |\n"}}}]},"done":false}」
   そうでなければ もし 道具文 が 「"name":"make_document"」 を 含有である かつ 内容 が 「外に作って」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"make_document","arguments":{"format":"docx","path":"../外.docx","markdown":"# 外"}}}]},"done":false}」
   そうでなければ もし 道具文 が 「"name":"write_file"」 を 含有である かつ 内容 が 「ファイルを書いて」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"write_file","arguments":{"path":"出力/a (1).txt","content":"あ\n"}}}]},"done":false}」
   そうでなければ もし 道具文 が 「"name":"run"」 を 含有である かつ 内容 が 「作ったふりをして」 を 含有である ならば 作ふり行

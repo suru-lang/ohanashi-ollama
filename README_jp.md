@@ -285,15 +285,18 @@ OLLAMA_API_KEY=キー kumu 実行
 
 答えの中で作業フォルダにファイルができたり変わったりすると、答えの終わりに「📄 報告.docx(24KB)」のようなリンクが出ます。押すと落とせます(PDF と画像はブラウザで開きます)。前にできたファイルも、⚙ の設定の「📁 作業フォルダ」から落とせます。
 
-#### Word・PDF の文書を作る
+#### Word・PDF・Excel・PowerPoint を作る
 
-文書を作れる砂場のイメージ `ohanashi-sandbox` を作っておくと、モデルに道具 `make_document` も渡します。「今の話を Word の報告にまとめて」「PDF にして」と頼むと、モデルが Markdown で中身を書き、砂場の中で Word(docx)か PDF にします。できたファイルは答えの終わりのリンクから落とせます。
+文書を作れる砂場のイメージ `ohanashi-sandbox` を作っておくと、モデルに道具 `make_document` も渡します。「今の話を Word の報告にまとめて」「PDF にして」「この表を Excel にして」「スライドにして」と頼むと、モデルが Markdown で中身を書き、砂場の中で Word(docx)・PDF・Excel(xlsx)・PowerPoint(pptx)にします。できたファイルは答えの終わりのリンクから落とせます。
+
+- Excel: Markdown の表を1つずつ1枚のシートにします。シートの名前は表の前の見出しです。`1,200`・`5%`・`¥980` は数に、`=SUM(B2:B4)` のように「=」で始まる升は式になります
+- PowerPoint: `#` が表紙、`##` ごとに1枚のスライド(16:9)です。箇条書き・文・コードと、表か画像を1つ置けます
 
 ```sh
 docker build -t ohanashi-sandbox 砂場    # 目安 1GB ほど。作ったら起動し直す
 ```
 
-イメージは `python:3.12-slim`(Debian bookworm)に、pandoc・WeasyPrint・python-docx・openpyxl・matplotlib と日本語のフォント(Noto CJK)を足したものです([砂場/Dockerfile](砂場/Dockerfile))。`--sandbox-image` を付けずに起動すると、`ohanashi-sandbox` があればそれを使い、「砂場: ohanashi-sandbox で、Word・PDF の文書を作れます」と出します。なければ今までどおり `python:3.12-slim` を使い、`make_document` は渡しません。[起動.sh](起動.sh) は、`砂場/` が変わったときにイメージを作り直します(Docker がなければ飛ばします)。表や図の凝った文書は、モデルが `run` で python(python-docx・openpyxl・matplotlib)を書いて作ることもできます。
+イメージは `python:3.12-slim`(Debian bookworm)に、pandoc・WeasyPrint・python-docx・openpyxl・python-pptx・matplotlib と日本語のフォント(Noto CJK)を足したものです([砂場/Dockerfile](砂場/Dockerfile))。`--sandbox-image` を付けずに起動すると、`ohanashi-sandbox` があればそれを使い、「砂場: ohanashi-sandbox で、Word・PDF・Excel・PowerPoint を作れます」と出します。なければ今までどおり `python:3.12-slim` を使い、`make_document` は渡しません。[起動.sh](起動.sh) は、`砂場/` が変わったときにイメージを作り直します(Docker がなければ飛ばします)。表や図の凝った文書は、モデルが `run` で python(python-docx・openpyxl・python-pptx・matplotlib)を書いて作ることもできます。前のイメージを作ってあるときは、作り直してください(`起動.sh` なら自動で作り直します)。
 
 モデルが道具を使わずに「報告.docx を作成しました」と書いたときは、一度だけ道具で作るように頼み直し、それでもできなければ「⚠ ファイルはできていません」と出します。
 
@@ -372,6 +375,7 @@ node 道具/頁試験.js          # PDF の文字のないページを画像に�
 node 道具/通知試験.js        # 答えが終わったときの通知の中身とタブの題の印の試験
 node 道具/文脈試験.js        # 文脈の長さの目盛り(見積もり・段・選択肢)の試験
 node 道具/声試験.js          # 読み上げる文の作り方と区切り方の試験
+python3 道具/文書試験.py     # 砂場の文書.py の Excel・PowerPoint の試験(pandoc・openpyxl・python-pptx が要る)
 ```
 
 本物の LLM の代わりに、決まった答えを返す偽の Ollama([道具/偽Ollama.suru](道具/偽Ollama.suru))で、全部を動かして確かめられます。
@@ -403,7 +407,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [ウェブ道具.suru](ウェブ道具.suru) | モデルが自分でウェブを調べる道具(`web_search`・`web_fetch`): ページを読む・HTML から文字を取り出す・ローカルの宛先を断る |
 | [砂場.suru](砂場.suru) | 砂場(Docker のコンテナ)を作り、モデルの道具の呼び出しを行う |
 | [作業ファイル.suru](作業ファイル.suru) | 砂場の作業フォルダのファイルを数え、答えの中でできたものを見つけ、画面から落とせるようにする |
-| [砂場/](砂場/) | 文書を作れる砂場のイメージ `ohanashi-sandbox`(`Dockerfile`、Markdown を docx・PDF にする `文書.py`、PDF の見た目 `文書.css`) |
+| [砂場/](砂場/) | 文書を作れる砂場のイメージ `ohanashi-sandbox`(`Dockerfile`、Markdown を docx・PDF・xlsx・pptx にする `文書.py`、PDF の見た目 `文書.css`) |
 | [規則.suru](規則.suru) | 会話に付けた決まりと、作業フォルダのリポジトリの決まりのファイル(`OHANASHI.md` など)を、モデルに渡す1つの指示にまとめる |
 | [GitHub道具.suru](GitHub道具.suru) | GitHub の道具(リポジトリ・ツリー・ファイル・issue を読む、issue と PR を書く)と、会話のリポジトリの許し |
 | [GitHub作業.suru](GitHub作業.suru) | 砂場の作業フォルダに clone し、変えたものを commit して push する道具(git は手元で動かす) |
@@ -628,12 +632,14 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 ### 文書を作る
 
 1. **文書は砂場で作る。** サーバーは pandoc などを持たず、Markdown をコンテナの `/work/.文書/元.md` に書いて、コンテナの中の `/opt/ohanashi/文書.py` で変えます。手元を汚さず、モデルの書いたものを手元で動かしません。
-2. **道具は1つ、モデルは Markdown を書くだけ。** `make_document`(`format`: `pdf`・`docx`、`path`、`markdown`、`title`)です。小さいモデルでも python-docx のコードを書かずに作れます。`path` を省くと `出力/題.拡張子` にします。`/work` の外や「.」で始まる名前は断ります。結果は「📄 出力/報告.pdf を作りました(3 ページ・48KB)」です。
+2. **道具は1つ、モデルは Markdown を書くだけ。** `make_document`(`format`: `pdf`・`docx`・`xlsx`・`pptx`、`path`、`markdown`、`title`)です。小さいモデルでも python-docx のコードを書かずに作れます。`path` を省くと `出力/題.拡張子` にします。`/work` の外や「.」で始まる名前は断ります。結果は「📄 出力/報告.pdf を作りました(3 ページ・48KB)」です。
 3. **docx は pandoc の既定、PDF は pandoc → HTML → WeasyPrint。** 日本語のフォントと CSS([砂場/文書.css](砂場/文書.css)。A4、表の罫線、ページ番号)が使えます。LaTeX と LibreOffice は大きいので入れていません。
 4. **文書を作れるイメージかは、イメージの印で見る。** `砂場/Dockerfile` に `LABEL ohanashi.documents="1"` を付け、起動のときに `docker image inspect` で見ます。印があれば `make_document` を渡し、案内にも「Word や PDF を頼まれたら make_document を使う」と書きます。`--sandbox-image` を付けなければ、`ohanashi-sandbox` があればそれを使います。
 5. **版は固定する。** 元のイメージは `python:3.12-slim-bookworm`、pip で入れるもの(WeasyPrint 62.3 と、それに合う pydyf 0.11.0 など)は版を書きます。pandoc とフォントは Debian bookworm のものです。
 6. **作ったと書いただけなら、一度だけ頼み直す。** 答えに「作成しました」「作りました」「ダウンロード」などと、`.docx`・`.pdf` などの名前があるのに、その答えの中で作業フォルダにファイルができていなければ、GitHub の push・PR と同じく、道具で作るように頼み直します。それでもできなければ「⚠ ファイルはできていません」と出します。前の答えでできたファイル(「📄 」の行にある名前)を、また書いても知らせません。
 7. **できたファイルは添付にしない。** 作業フォルダにあれば十分なので、会話の添付(画像・PDF を読ませるもの)には入れません。モデルに読ませたいときは、落として 📎 で添えます。
+8. **Excel と PowerPoint も Markdown から。** 道具を増やさず、`format` に `xlsx`・`pptx` を足しました。Markdown は pandoc で JSON の木にして読み、xlsx は openpyxl、pptx は python-pptx で作ります。Excel は表だけをシートにし(表がなければ断ります)、PowerPoint は見出しでスライドに分けます。凝ったものは、今までどおり `run` で python を書きます。
+9. **数らしいものは数にする。** Excel では、`1,200`・`-3.5`・`12%`・`¥980` を数にし(桁区切り・割合・円の書式を付けます)、「=」で始まる升は式にします。`090-1234` のような番号や日付は文字のままです。
 
 ### 通知
 
@@ -747,7 +753,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 - 添付: 文のある PDF のページも選んで画像にする(図の多いページ)
 - モデルを画面から入れる(`/api/pull`)、使っていないモデルを片付ける
 - 砂場: コマンドを動かす前に確かめる、コンテナを手元の利用者で動かす
-- 文書: Excel・PowerPoint も作る(`make_document` の `format` に `xlsx`・`pptx`)、`砂場/見本.docx` で Word の見た目をそろえる
+- 文書: `砂場/見本.docx` で Word の見た目をそろえる、PowerPoint のひな形(`.potx`)を選ぶ、Excel のグラフ
 - 長い会話を、モデルの文脈の長さ(`num_ctx`)に合わせて切り詰める
 - 問いを書き直して、そこから先を作り直す
 - モデル帳: 調べるときに Ollama の `keep_alive` を短くする、モデルごとの得意な言語を記録する、画面で調べ役を選ぶ
