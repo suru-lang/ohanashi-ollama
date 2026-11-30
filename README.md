@@ -79,6 +79,7 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--no-research` | Don't research the model notebook (only record size and capabilities) | Research (when web search is available) |
 | `--no-web-tools` | Don't give models the tools to search the web (`web_search` and `web_fetch`) | Give them (when web search is available and the model can use tools) |
 | `--open` | Open the page in the default browser after starting (with the setup key when there is no account yet) | Don't open |
+| `--no-searxng` | Don't start the SearXNG container even when no web search is set up | Start it (when Docker or Podman is available) |
 
 ### Running with 起動.sh (restart from the page, update on new commits)
 
@@ -246,7 +247,11 @@ From `curl` and so on, export with `GET /api/conversations/NUMBER/export` (`?for
 
 Web search uses a self-hosted [SearXNG](https://docs.searxng.org/) or [Ollama's web search API](https://docs.ollama.com/capabilities/web-search). If both are available, SearXNG is used. With neither, the "🌐 ウェブ" button can't be pressed.
 
-**SearXNG** (no account or key needed). With Docker, run it like this.
+**Nothing to set up with Docker or Podman.** If neither `--searxng` (`SEARXNG_URL`) nor `OLLAMA_API_KEY` is given and Docker or Podman is available, the app makes and starts the container `ohanashi-searxng` (`docker.io/searxng/searxng`, open only to this machine at `http://127.0.0.1:8888`) and uses it. Its settings (JSON answers allowed, limiter off) are written to the `searxng` folder next to the database. The first time, pulling the image takes a few minutes; after that it starts the existing container. To not do this, start with `--no-searxng`.
+
+**Without Docker or Podman, the key goes in ⚙.** The first account can paste [Ollama's API key](https://ollama.com/settings/keys) in "🌐 ウェブ検索" under ⚙ (or in the setup checklist). It is stored in the database, used only for search, and never sent back to the page. `OLLAMA_API_KEY` takes precedence.
+
+**Running SearXNG yourself** (no account or key needed). With Docker, run it like this.
 
 ```sh
 mkdir -p searxng
@@ -425,8 +430,9 @@ The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:
 | [GitHub作業.suru](GitHub作業.suru) | Tools that clone into the sandbox's work folder and commit and push changes (git runs locally) |
 | [設定.suru](設定.suru) | Startup arguments and `OLLAMA_HOST`, `OLLAMA_API_KEY`, `SEARXNG_URL`, `GITHUB_TOKEN` |
 | [ブラウザ.suru](ブラウザ.suru) | Opens the page in the default browser after starting (`--open`) |
+| [検索箱.suru](検索箱.suru) | Runs SearXNG in a container for web search, and stores the Ollama API key set in ⚙ |
 | [起動.sh](起動.sh) | Builds and runs, and updates and restarts when asked from the page or when there are new commits |
-| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `準備.js` shows the setup checklist, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
+| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `準備.js` shows the setup checklist, `検索.js` stores the web search key, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | [pdf.js](https://github.com/mozilla/pdf.js) for extracting PDF text (`legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` and `cmaps/` of pdfjs-dist 4.10.38; Apache-2.0, [LICENSE](画面/外/pdfjs/LICENSE)) |
 
 Dependencies are [suru-lang/http](https://github.com/suru-lang/http) (HTTP, WebSocket, HTTP and HTTPS clients), [suru-lang/sqlite](https://github.com/suru-lang/sqlite), [suru-lang/github](https://github.com/suru-lang/github) (the GitHub API) and [suru-lang/ollama](https://github.com/suru-lang/ollama) (the Ollama API).
@@ -446,6 +452,7 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `PUT・DELETE /api/users/NUMBER` | Administrator only. Change the password `{"password":…}` (all of that person's logins end); delete the account (the first account can't be deleted; the conversation file is kept) |
 | `GET /api/github/repos` | Candidate repositories to add to conversations (those the token can use; only those within `--github-repos` if given) `{"repos":[…]}` |
 | `GET /api/info` | Where Ollama is and its version, and whether web search and the sandbox are available `{"ollama":…,"version":…,"web":bool,"sandbox":bool,"documents":bool (whether the sandbox can make documents),"github":bool,"githubRepos":[…],"githubUser":…}` |
+| `GET/PUT /api/search-key` | The Ollama web search key set in ⚙ (first account only). `PUT {"key":…}` stores it (`""` deletes it). Answers `{"set":bool,"source":"searxng"\|"env"\|"saved"\|""}`, never the key |
 | `GET /api/status` | Whether Ollama answers, and the models loaded in memory now (Ollama's `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":bytes,"vram":bytes on the GPU,"expires":…}, …]}` or `{"ok":false,"error":…}` (always 200). The page asks it while waiting for an answer |
 | `GET /api/models` | Names of installed models, the model notebook and recommendations `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":bytes,"family":…,"params":billions,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…} or null,"notes":…,"researcher":…,"researched":time,"failed":bool,"manual":bool},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
 | `PUT /api/models` | Edit the model notebook by hand `{"name":…,"summary":…,"scores":{…},"notes":…}` (with `"manual":false`, stop hand-editing and re-research next time) |
@@ -546,6 +553,14 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 2. **It is chosen at startup.** `--container-engine` if given. Otherwise `docker` if it answers, then `podman` (on Windows also `%ProgramFiles%\RedHat\Podman\podman.exe`, for before it is on PATH). If Podman doesn't answer on Windows or macOS, `podman machine start` is run (`podman machine init` first if there is no machine).
 3. **The engine runs without a shell, from a list of arguments.** Each argument is quoted for the OS's shell (`'…'` for sh, `"…"` for cmd.exe only when needed), so the same code works on Windows. Commands, paths and titles written by the model aren't put on the command line; they go through standard input (`c=$(cat); exec sh -c "$c"` inside the container), because cmd.exe expands `%…%` even inside quotes. The work folder is made in the app and mounted by its absolute path (`C:\Users\…\作業\1:/work` on Windows).
 4. **The document image is published.** The 砂場 workflow pushes the image to `ghcr.io/suru-lang/ohanashi-sandbox` on main (`:latest` and the tree hash of `砂場/`), so users don't need to build 1GB locally. The engine pulls it on first use, and the page says so first.
+
+### SearXNG in a container
+
+1. **Search works without setup.** Windows users can't easily set environment variables or write SearXNG's settings, so when nothing is set up and a container engine is available, the app runs SearXNG itself. It uses the same engine as the sandbox (see "Docker and Podman").
+2. **The app doesn't wait for it.** The URL is decided at startup and the container is made in a background thread (pulling about 200MB the first time). Until SearXNG answers, a search fails with a notice and the model answers without it.
+3. **Settings are written by the app.** `settings.yml` with `use_default_settings: true`, a random `secret_key`, `limiter: false` and the `json` format, in the `searxng` folder next to the database (the image's defaults refuse JSON with 403). An existing file isn't overwritten.
+4. **Only this machine can reach it, over IPv4.** The port is published as `127.0.0.1:8888:8080`, and `GRANIAN_HOST=0.0.0.0` is set because the image listens on `::`, which fails where IPv6 is off (seen on WSL and some containers).
+5. **The key in ⚙ is like the GitHub token.** It is kept in the first account's database (table `値`), read per request only when neither SearXNG nor `OLLAMA_API_KEY` is set, and `/api/search-key` answers only whether it is set.
 
 ### 起動.sh
 

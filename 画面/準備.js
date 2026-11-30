@@ -41,12 +41,28 @@ const 準備項目 = [
     済: (i) => !!i.web,
     済文: () => "ウェブで調べられます",
     案内: () => [
-      "ウェブ検索を使えません。",
+      "ウェブ検索を使えません。Podman か Docker を動かして起動し直すと SearXNG を自動で使います。または ",
       リンク("https://ollama.com/settings/keys", "Ollama の API キー"),
-      " を環境変数 OLLAMA_API_KEY に入れて起動するか、SearXNG を用意すると使えます。",
+      " を入れます:",
+      検索鍵入れ(),
     ],
   },
 ];
+
+// 「はじめる準備」の中で、Ollama の API キーをしまう欄(管理する人でなければ、しまえないと出す)
+function 検索鍵入れ() {
+  const 枠 = Object.assign(document.createElement("span"), { className: "検索鍵入れ" });
+  const 欄 = Object.assign(document.createElement("input"), { type: "password", placeholder: "API キー", autocomplete: "off" });
+  欄.setAttribute("aria-label", "Ollama のウェブ検索の API キー");
+  const 押 = Object.assign(document.createElement("button"), { type: "button", className: "小", textContent: "しまう" });
+  押.addEventListener("click", async () => {
+    const key = 欄.value.trim();
+    if (!key) return;
+    try { await 検索鍵送る(key); } catch (e) { 押.textContent = `しまえませんでした(${e.message})`; }
+  });
+  枠.append(欄, 押);
+  return 枠;
+}
 
 function リンク(href, 文) {
   return Object.assign(document.createElement("a"), { href, textContent: 文, target: "_blank", rel: "noopener" });

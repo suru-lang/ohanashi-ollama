@@ -79,6 +79,7 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--no-research` | モデル帳を調べない(大きさ・能力だけ記録する) | 調べる(ウェブ検索が使えるとき) |
 | `--no-web-tools` | モデルにウェブを調べる道具(`web_search`・`web_fetch`)を渡さない | 渡す(ウェブ検索が使えて、モデルが道具を使えるとき) |
 | `--open` | 起動したら既定のブラウザで画面を開く(まだアカウントがなければ、はじめの鍵を付けて) | 開かない |
+| `--no-searxng` | ウェブ検索の設定がなくても、SearXNG のコンテナを動かさない | 動かす(Docker か Podman があるとき) |
 
 ### 起動.sh で動かす(画面から再起動・新しいコミットで更新)
 
@@ -246,7 +247,11 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 
 ウェブ検索には、自分で動かす [SearXNG](https://docs.searxng.org/) か、[Ollama の web 検索 API](https://docs.ollama.com/capabilities/web-search) を使います。両方あれば SearXNG を使います。どちらもないと「🌐 ウェブ」のボタンは押せません。
 
-**SearXNG**(アカウントもキーも要りません)。Docker なら次のように動かします。
+**Docker か Podman があれば、用意は要りません。** `--searxng`(`SEARXNG_URL`)も `OLLAMA_API_KEY` もなく、Docker か Podman が使えれば、アプリがコンテナ `ohanashi-searxng`(`docker.io/searxng/searxng`。この機械からだけ `http://127.0.0.1:8888` で開く)を作って動かし、それを使います。設定(JSON で答える・limiter なし)は、帳の隣の `searxng` フォルダに書きます。はじめはイメージを取ってくるので数分かかり、次からは作ったコンテナを動かすだけです。使わないときは `--no-searxng` を付けて起動します。
+
+**Docker も Podman もなければ、鍵は ⚙ で入れます。** はじめのアカウントは、⚙ の「🌐 ウェブ検索」(か、はじめる準備)に [Ollama の API キー](https://ollama.com/settings/keys)を貼れます。帳にしまって検索にだけ使い、画面には戻しません。`OLLAMA_API_KEY` があればそちらを使います。
+
+**SearXNG を自分で動かす**(アカウントもキーも要りません)。Docker なら次のように動かします。
 
 ```sh
 mkdir -p searxng
@@ -425,8 +430,9 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [GitHub作業.suru](GitHub作業.suru) | 砂場の作業フォルダに clone し、変えたものを commit して push する道具(git は手元で動かす) |
 | [設定.suru](設定.suru) | 起動の引数と `OLLAMA_HOST`・`OLLAMA_API_KEY`・`SEARXNG_URL`・`GITHUB_TOKEN` |
 | [ブラウザ.suru](ブラウザ.suru) | 起動したあと、既定のブラウザで画面を開く(`--open`) |
+| [検索箱.suru](検索箱.suru) | ウェブ検索の SearXNG をコンテナで動かし、⚙ で入れた Ollama の API キーをしまう |
 | [起動.sh](起動.sh) | 作って動かし、画面から頼まれたときや新しいコミットがあるときに更新して動かし直す |
-| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`準備.js` ははじめる準備、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
+| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`準備.js` ははじめる準備、`検索.js` はウェブ検索の鍵、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | PDF の文を取り出す [pdf.js](https://github.com/mozilla/pdf.js)(pdfjs-dist 4.10.38 の `legacy/build/pdf.min.mjs`・`pdf.worker.min.mjs` と `cmaps/`。Apache-2.0、[LICENSE](画面/外/pdfjs/LICENSE)) |
 
 依存は [suru-lang/http](https://github.com/suru-lang/http)(HTTP・WebSocket・HTTP と HTTPS のクライアント)と [suru-lang/sqlite](https://github.com/suru-lang/sqlite) と [suru-lang/github](https://github.com/suru-lang/github)(GitHub の API)と [suru-lang/ollama](https://github.com/suru-lang/ollama)(Ollama の API)です。
@@ -446,6 +452,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `PUT・DELETE /api/users/番号` | 管理する人だけ。合言葉を変える `{"password":…}`(その人のログインは全部終わる)・アカウントを消す(はじめのアカウントは消せない。会話のファイルは残る) |
 | `GET /api/github/repos` | 会話に足すリポジトリの候補(鍵で使えるもの。`--github-repos` があればそれに入るものだけ) `{"repos":[…]}` |
 | `GET /api/info` | Ollama の場所と版、ウェブ検索と砂場を使えるか `{"ollama":…,"version":…,"web":真偽,"sandbox":真偽,"documents":真偽(砂場で文書を作れるか),"github":真偽,"githubRepos":[…],"githubUser":…}` |
+| `GET/PUT /api/search-key` | ⚙ で入れる Ollama の web 検索の鍵(はじめのアカウントだけ)。`PUT {"key":…}` でしまう(`""` なら消す)。答えは `{"set":真偽,"source":"searxng"\|"env"\|"saved"\|""}` で、鍵は返さない |
 | `GET /api/status` | Ollama が答えるかと、今メモリに読み込んであるモデル(Ollama の `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":バイト,"vram":GPU に載せたバイト,"expires":…}, …]}` か `{"ok":false,"error":…}`(いつも 200)。画面が答えを待つ間に聞きます |
 | `GET /api/models` | 入っているモデルの名前と、モデル帳とおすすめ `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":バイト,"family":…,"params":10億の数,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…}かnull,"notes":…,"researcher":…,"researched":時刻,"failed":真偽,"manual":真偽},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
 | `PUT /api/models` | モデル帳を手で直す `{"name":…,"summary":…,"scores":{…},"notes":…}`(`"manual":false` なら手直しをやめて、次に調べ直す) |
@@ -546,6 +553,14 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 2. **起動のときに選ぶ。** `--container-engine` があればそれ。なければ `docker` が答えれば `docker`、次に `podman`(Windows では、PATH に入る前のために `%ProgramFiles%\RedHat\Podman\podman.exe` も見ます)。Windows と macOS で Podman が答えなければ、`podman machine start` をします(仮想マシンがなければ、先に `podman machine init`)。
 3. **機はシェルを通さず、引数のリストで動かす。** 引数を1つずつ OS のシェル向けに引用する(sh は `'…'`、cmd.exe は要るときだけ `"…"`)ので、同じコードが Windows でも動きます。モデルの書いたコマンド・道・題は命令の行に載せず、標準入力で渡します(コンテナの中で `c=$(cat); exec sh -c "$c"`)。cmd.exe は `"…"` の中でも `%…%` を読み替えるからです。作業フォルダはアプリが作り、絶対の道で共有します(Windows では `C:\Users\…\作業\1:/work`)。
 4. **文書のイメージは公開する。** 砂場 の流れが main でイメージを `ghcr.io/suru-lang/ohanashi-sandbox` に置く(`:latest` と `砂場/` の木のハッシュの札)ので、使う人が 1GB を手元で作らずに済みます。はじめて使うときに機が取ってきて、画面にはその前に知らせます。
+
+### SearXNG をコンテナで
+
+1. **用意しなくても検索できる。** Windows の人は環境変数を入れたり SearXNG の設定を書いたりしにくいので、何も設定がなく、コンテナの機があれば、アプリが SearXNG を動かします。機は砂場と同じものです(「Docker と Podman」の節)。
+2. **アプリは待たない。** URL は起動のときに決め、コンテナは別のスレッドで作ります(はじめは 200MB ほど取ってくる)。SearXNG が答えるまでは、検索は知らせを出して失敗し、モデルは調べずに答えます。
+3. **設定はアプリが書く。** `use_default_settings: true`・乱数の `secret_key`・`limiter: false`・`json` の形式を書いた `settings.yml` を、帳の隣の `searxng` フォルダに置きます(イメージの既定では JSON は 403 で断られます)。もうあれば書きかえません。
+4. **この機械からだけ、IPv4 で。** 口は `127.0.0.1:8888:8080` で開きます。イメージは `::` で待つので、IPv6 のない所(WSL や一部のコンテナで見た)では起きられません。そのため `GRANIAN_HOST=0.0.0.0` を渡します。
+5. **⚙ の鍵は GitHub の鍵と同じ扱い。** はじめのアカウントの帳(表 `値`)にしまい、SearXNG も `OLLAMA_API_KEY` もないときだけ、要求ごとに読みます。`/api/search-key` は、しまってあるかだけを答えます。
 
 ### 起動.sh
 

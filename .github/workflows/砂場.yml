@@ -87,7 +87,7 @@ jobs:
           ~/go/bin/kumu 作る
           ~/go/bin/suruc 道具/偽Ollama.suru -o 出力/偽Ollama
           ./出力/偽Ollama 11435 > 出力/偽Ollama.log 2>&1 &
-          ./出力/ohanashi-ollama --ollama http://127.0.0.1:11435 --db 出力/文書.db --port 8093 --work 出力/作業D --no-research > 出力/アプリ.log 2>&1 &
+          ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11435 --db 出力/文書.db --port 8093 --work 出力/作業D --no-research > 出力/アプリ.log 2>&1 &
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8093/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8093 出力/アプリ.log
           # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
