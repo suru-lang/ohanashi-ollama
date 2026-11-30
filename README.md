@@ -211,6 +211,19 @@ From `curl` and so on, export with `GET /api/conversations/NUMBER/export` (`?for
 - Either way the pieces are listed under "出典" ("sources") at the end of the answer as "📚 file name p.page"
 - Pages without text (scanned PDFs) are skipped. Up to about 650,000 characters per file
 
+### Using MCP server tools
+
+"🔌 MCP サーバー" (MCP servers) under ⚙ holds [MCP](https://modelcontextprotocol.io/) (Model Context Protocol) servers. Use a server in a conversation, and a model that can use tools (🔧) answers with that server's tools.
+
+1. An admin types a name and a URL (Streamable HTTP, e.g. `http://localhost:8000/mcp`) under ⚙ → "🔌 MCP サーバー", plus a token if needed (sent as `Authorization: Bearer …`), and presses "足す" ("add"). A server added while a conversation is open is used in it. Adding also connects, like "試す" ("test"), and lists the tools given to the model
+2. Check "この会話で使う" ("use in this conversation") on the servers to use (everyone can choose for their own conversations)
+3. A server without "変えられる" ("can change") checked is read-only: only tools marked read-only (`readOnlyHint`) are given to the model. Checked, tools that write or delete are given too, and used without confirmation
+
+- Tools are given as `mcpNUMBER_NAME` (e.g. `mcp1_search`), with the server's name at the head of the description. In use, the answer shows "🔌 サーバー の 道具 を使っています" ("using the server's tool")
+- If a server can't be reached, "🔌 MCP サーバー『…』につながりませんでした" ("couldn't connect to the MCP server") is shown before the answer, and the model answers with the other tools only
+- A model that can't use tools isn't given the servers' tools (and is told so)
+- Servers that run over standard input/output (stdio) can't be connected directly yet. Make them HTTP with [mcp-proxy](https://github.com/sparfenyuk/mcp-proxy) or the like
+
 ### Searching the web
 
 Web search uses a self-hosted [SearXNG](https://docs.searxng.org/) or [Ollama's web search API](https://docs.ollama.com/capabilities/web-search). If both are available, SearXNG is used. With neither, the "🌐 ウェブ" button can't be pressed.
@@ -363,6 +376,8 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 
 The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") in front, one character at a time. The model "偽-考える" ("fake-think") streams thoughts first, and questions containing "書式" ("format") get a Markdown sample. `/api/web_search` returns two results with the question in their titles if the key is `試し鍵`, and `/search?q=…&format=json` pretends to be SearXNG and returns six results. A model that received search results appends " [検索あり]" ("[searched]") to its answer, and one that received pieces of documents appends " [資料あり]" ("[documents]"). `/api/embed` answers only for the model "偽-埋め" ("fake-embed"), returning [number of "猫" (cat), number of "犬" (dog), 1] for each text; given `search_documents` and "資料で" ("in the documents"), it searches for "猫". Given the web tools and "調べて" ("look it up"), it calls `web_search` for "天気" ("weather"), and with "ページも読んで" ("read the page too") it then calls `web_fetch` for its own address (refused). Given GitHub tools and a question containing "GitHub", it reads `README.md` of `o/r`; with "issue を作って" ("make an issue") it creates an issue in `o/r`, with "issue を閉じて" ("close the issue") it closes #1 of `o/r`, and "clone して", "push して", "main に push して" and "PR を作って" call the respective tools; given sandbox tools and "決まりを置いて" ("put rules"), it creates the repository `/work/q` and `OHANASHI.md` with `run`. If instructions (system) arrived, it appends " [指示: …]" ("[instructions: …]"), and if a context length (`num_ctx`) arrived, " [文脈: …]" ("[context: …]"). Questions containing "発言の数" ("number of messages") get the number of questions received (" [問い 2]"), and thread-summary requests get "まとめ: 発言 N 個" ("summary: N messages"). The final `prompt_eval_count` is the number of characters of the received messages' JSON. The fake Ollama also pretends to be the GitHub API (`--github-api http://localhost:11435`, token `試し鍵`). GitHub Actions checks against it with curl and Node's WebSocket ([.github/workflows/試験.yml](.github/workflows/試験.yml)). When trying by hand, `sh 道具/試しログイン.sh 8080 STARTUP_LOG` creates and logs in a test account "試し" (password `試しの合言葉です`), and `curl -b 出力/クッキー8080 …` calls the routes.
 
+The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:11446 with `suru 道具/偽MCP.suru`) answers in JSON at `/mcp` and in SSE at `/sse`, and asks for the token `試し鍵` at `/secure`. Its tools are `echo` (read-only), `add_note` (changes things) and `broken` (always fails). Given `mcp1_echo` and "MCP で" ("with MCP"), the fake Ollama calls `mcp1_echo`; given `mcp1_add_note` and "MCP でメモ" ("note with MCP"), it calls `mcp1_add_note`.
+
 ## Structure
 
 | File | Contents |
@@ -372,6 +387,7 @@ The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") i
 | [利用者帳.suru](利用者帳.suru) | Stores accounts (names and password hashes) and login tokens in SQLite; password PBKDF2 and cookies |
 | [書出.suru](書出.suru) | Exports conversations and threads as Markdown and JSON |
 | [記憶.suru](記憶.suru) | Stores memory across conversations, and turns it into text for the instructions and the tools `remember` and `forget` |
+| [MCP.suru](MCP.suru) | The MCP client (Streamable HTTP): storing servers, connecting, listing and calling tools, and turning them into tools for the model |
 | [資料.suru](資料.suru) | Document collections: cutting text into pieces, storing embeddings, searching by cosine similarity, and the tool `search_documents` |
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library, and estimates the amount (tokens) sent |
 | [ウェブ検索.suru](ウェブ検索.suru) | Searches with SearXNG or Ollama's web search API and makes instructions and sources for the model |
@@ -384,7 +400,7 @@ The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") i
 | [GitHub作業.suru](GitHub作業.suru) | Tools that clone into the sandbox's work folder and commit and push changes (git runs locally) |
 | [設定.suru](設定.suru) | Startup arguments and `OLLAMA_HOST`, `OLLAMA_API_KEY`, `SEARXNG_URL`, `GITHUB_TOKEN` |
 | [起動.sh](起動.sh) | Builds and runs, and updates and restarts when asked from the page or when there are new commits |
-| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
+| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | [pdf.js](https://github.com/mozilla/pdf.js) for extracting PDF text (`legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` and `cmaps/` of pdfjs-dist 4.10.38; Apache-2.0, [LICENSE](画面/外/pdfjs/LICENSE)) |
 
 Dependencies are [suru-lang/http](https://github.com/suru-lang/http) (HTTP, WebSocket, HTTP and HTTPS clients), [suru-lang/sqlite](https://github.com/suru-lang/sqlite), [suru-lang/github](https://github.com/suru-lang/github) (the GitHub API) and [suru-lang/ollama](https://github.com/suru-lang/ollama) (the Ollama API).
@@ -420,6 +436,10 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `GET・POST /api/collections/NUMBER/documents` | The collection's documents `{"collection":…,"documents":[{"id":…,"name":…,"chars":…,"chunks":…,"pages":…}, …]}`; add one `{"name":…,"text":…}` or, for a PDF, `{"name":…,"pages":[text of each page, …]}` (cut and embedded; a document with the same name is replaced; 502 if the embedding fails) |
 | `DELETE /api/collections/NUMBER/documents/NUMBER` | Delete a document (returns the documents) |
 | `GET・PUT /api/conversations/NUMBER/collections` | The collections attached to the conversation (in the shape of the list of collections); attach `{"collections":[numbers, …]}` |
+| `GET・POST /api/mcp` | The list of MCP servers `[{"id":…,"name":…,"url":…,"token":whether it has a token,"write":bool}, …]` (the token itself is never returned); add one `{"name":…,"url":…,"token":…,"write":bool}` (admins only; returns the list) |
+| `PUT・DELETE /api/mcp/NUMBER` | Change a server (only the items in the body); delete it (admins only; returns the list) |
+| `POST /api/mcp/NUMBER/test` | Connect to the server and return the tools given to the model `{"tools":[{"name":…,"description":…}, …]}` (admins only; 502 if it can't connect) |
+| `GET・PUT /api/conversations/NUMBER/mcp` | The MCP servers used in the conversation (in the shape of the list); choose again `{"servers":[numbers, …]}` |
 | `GET・PUT・DELETE /api/rules/NUMBER` | Read the rule `{"id":…,"name":…,"content":…,"default":bool,"scene":…}`; change it (only the items in the body); delete it (it is detached from conversations) |
 | `GET /api/conversations/NUMBER/files` | The list of files in the sandbox's work folder (`作業/CONVERSATION_NUMBER`) `{"files":[{"path":…,"size":…,"modified":…,"dir":bool}, …],"truncated":bool}` (excluding `.git`; cloned repositories only by folder name; up to 500) |
 | `GET /api/conversations/NUMBER/files/PATH` | A file in the work folder (`Content-Disposition: attachment`; PDFs and images `inline` with `?view=1`) |
@@ -434,7 +454,7 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `GET /ws` (WebSocket) | Each time `{"thread":NUMBER}` arrives, sends that thread's messages to Ollama with the conversation's settings and streams the answer (with only `{"conversation":NUMBER}`, that conversation's newest thread). With `"summary":true`, streams a summary of the thread (not stored). With `"web":true` too, searches the web first. `"code":true` gives the sandbox tools, `"github":true` the GitHub tools. When web search is available and the model can use tools, it always gives the web tools |
 | `POST /api/chat` | The same, for when WebSocket can't be used (one JSON per line) |
 
-Streamed answers are individual JSON objects: `{"content":…}` (more of the answer), `{"thinking":…}` (thoughts), `{"stats":{"tokens":…,"seconds":…,"prompt":tokens of the text sent}}` and `{"error":…}`. Before sending to Ollama, it sends `{"context":{"limit":the context length used}}`. After a web search, it first sends `{"sources":[{"title":…,"url":…}, …]}` (or `{"notice":…}` if the search failed). When sandbox tools are used, it sends `{"running":…}` before and `{"tool":{"name":"run","command":…,"output":…,"code":…}}` or `{"tool":{"name":"write_file","path":…,"content":…,"output":…}}` after (`make_document` sends `{"tool":{"name":"make_document","path":…,"format":…,"output":…}}`). When files in the work folder were created or changed during the answer, it sends `{"files":[{"path":…,"size":…}, …]}` at the end. GitHub tools send `{"running":"🐙 …を読んでいます"}` ("reading …") and `{"tool":{"name":"github_file","summary":…}}` (without the contents). The web tools send `{"running":"🔍 『…』を検索しています"}` and `{"tool":{"name":"web_search","summary":…,"sources":[{"title":…,"url":…}, …]}}` (`web_fetch` too). With collections attached, a model that can use tools gets `search_documents` (`{"running":"📚 資料で『…』を探しています"}` and `{"tool":{"name":"search_documents","summary":…,"sources":[{"title":"📚 報告.pdf p.3","url":"資料:document:page"}, …]}}`); for other models the pieces are found first and sent as `{"sources":[…]}`. Over WebSocket, `{"done":true}` is sent last.
+Streamed answers are individual JSON objects: `{"content":…}` (more of the answer), `{"thinking":…}` (thoughts), `{"stats":{"tokens":…,"seconds":…,"prompt":tokens of the text sent}}` and `{"error":…}`. Before sending to Ollama, it sends `{"context":{"limit":the context length used}}`. After a web search, it first sends `{"sources":[{"title":…,"url":…}, …]}` (or `{"notice":…}` if the search failed). When sandbox tools are used, it sends `{"running":…}` before and `{"tool":{"name":"run","command":…,"output":…,"code":…}}` or `{"tool":{"name":"write_file","path":…,"content":…,"output":…}}` after (`make_document` sends `{"tool":{"name":"make_document","path":…,"format":…,"output":…}}`). When files in the work folder were created or changed during the answer, it sends `{"files":[{"path":…,"size":…}, …]}` at the end. GitHub tools send `{"running":"🐙 …を読んでいます"}` ("reading …") and `{"tool":{"name":"github_file","summary":…}}` (without the contents). The web tools send `{"running":"🔍 『…』を検索しています"}` and `{"tool":{"name":"web_search","summary":…,"sources":[{"title":…,"url":…}, …]}}` (`web_fetch` too). With collections attached, a model that can use tools gets `search_documents` (`{"running":"📚 資料で『…』を探しています"}` and `{"tool":{"name":"search_documents","summary":…,"sources":[{"title":"📚 報告.pdf p.3","url":"資料:document:page"}, …]}}`); for other models the pieces are found first and sent as `{"sources":[…]}`. In a conversation using MCP servers, a model that can use tools gets the tools `mcpNUMBER_NAME` (`{"running":"🔌 …を使っています"}` and `{"tool":{"name":"mcp1_…","summary":…}}`), and a server that can't be reached is reported with `{"notice":…}`. Over WebSocket, `{"done":true}` is sent last.
 
 ## Decisions
 
@@ -694,6 +714,15 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 5. **Tools for models that can use them, otherwise added before the question.** The same split as web search: a model with tools decides what to search for; a model without them gets the five closest pieces.
 6. **Per person.** Collections live in the same database as the conversations, so each person has their own.
 
+### MCP
+
+1. **Written inside this repository.** The MCP client is in [MCP.suru](MCP.suru). If it's wanted elsewhere, it will move into a library (`suru-lang/mcp`), like GitHub and Ollama.
+2. **Streamable HTTP only.** Answers are read as JSON or SSE. stdio servers mean running processes locally, which needs the same care as the sandbox, so they aren't connected yet.
+3. **Connected per answer.** At the start of an answer it runs `initialize` through `tools/list`, and reuses the received `Mcp-Session-Id` for `tools/call` within that answer. Nothing is kept across answers.
+4. **Admins add servers.** Servers are stored in the shared database, not per person, and only admins add, change or delete them. Each person chooses which to use per conversation. Tokens are never returned, to the page or the API.
+5. **Read-only is decided by the server's marks.** A read-only server gives only the tools marked `readOnlyHint`. Tools without the mark might change things, so they aren't given. This is the same idea as "read/write" for GitHub repositories.
+6. **The rest of `tools/list` (`nextCursor`) isn't read.** Only the tools on the first page are given, since fewer tools are better for the model.
+
 ## Future candidates
 
 - Put the page's files into the executable so it can start from any folder
@@ -708,6 +737,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 - Model book: shorten Ollama's `keep_alive` when researching, record each model's strong languages, choose the researcher on the page
 - Rules: writing `@name` in a question reads that rule for that question only. Export and import rules as Markdown files
 - Documents: mix in keyword search (SQLite FTS5), read scanned pages with OCR, a vector index for large collections
+- MCP: run stdio servers in the sandbox, confirm before using tools that change things, use the servers' resources and prompts too
 - Login: skip the password with the Tailscale Serve identity (`Tailscale-User-Login`), more than one administrator, per-person GitHub tokens
 
 ## License

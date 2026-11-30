@@ -583,7 +583,7 @@ function 柵閉じ(文) {
 
 // 跡に要約(summary)だけを書く道具: GitHub・ウェブ・記憶
 function 要約道具である(名) {
-  return /^(github|web)_/.test(名 || "") || 名 === "remember" || 名 === "forget" || 名 === "search_documents";
+  return /^(github|web)_/.test(名 || "") || 名 === "remember" || 名 === "forget" || 名 === "search_documents" || /^mcp\d+_/.test(名 || "");
 }
 
 function 道具跡文(t) {
@@ -819,6 +819,7 @@ function 設定欄表示() {
   倉一覧表示();
   決まり一覧表示();
   if (typeof 資料欄表示 === "function") 資料欄表示();
+  if (typeof MCP欄表示 === "function") MCP欄表示();
 }
 
 // 会話(「開いているスレッドだけ」なら開いているスレッド)を書き出す。サーバーが attachment で返すので、画面はそのまま
@@ -1265,7 +1266,7 @@ async function 答えてもらう() {
       調べ欄.textContent = 資料数 ? `📚 資料の ${資料数} か所を読みました` : `🌐 ウェブの ${通知.sources.length} 件を読みました`;
     }
     if (通知.notice) 調べ欄.textContent = `${通知.notice}`;
-    if (通知.running) 様子 = /^(🐙|🔍|🌐|🗂|📚)/u.test(通知.running) ? 通知.running : `💻 動かしています: ${通知.running}`;
+    if (通知.running) 様子 = /^(🐙|🔍|🌐|🗂|📚|🔌)/u.test(通知.running) ? 通知.running : `💻 動かしています: ${通知.running}`;
     if (通知.files) 答え = 柵閉じ(答え) + ファイル文(会話番号, 通知.files);
     if (通知.tool) {
       答え = 柵閉じ(答え) + 道具文(通知.tool);

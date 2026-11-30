@@ -54,7 +54,10 @@ jobs:
         run: |
           ~/go/bin/kumu 作る
           ~/go/bin/suruc 道具/偽Ollama.suru -o 出力/偽Ollama
+          ~/go/bin/suruc 道具/偽MCP.suru -o 出力/偽MCP
           ./出力/偽Ollama 11435 > 出力/偽Ollama.log 2>&1 &
+          # 偽の MCP サーバーは job にしない(%1・%2… の番号をずらさないため)
+          (./出力/偽MCP 11446 > 出力/偽MCP.log 2>&1 & echo $! > 出力/偽MCP.pid)
           OLLAMA_API_KEY=試し鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11435 --db 出力/試し.db --port 8090 --web-search http://127.0.0.1:11435/api/web_search --no-research > 出力/アプリ.log 2>&1 &
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8090/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8090 出力/アプリ.log
@@ -294,12 +297,42 @@ jobs:
           curl -s -X DELETE $B/api/collections/1/documents/2 | grep -F '"documents":[{"id":3,"name":"猫.txt",'
           curl -s -o /dev/null -w '%{http_code}\n' -X DELETE $B/api/collections/1/documents/2 | grep -x 404
           curl -s -X DELETE $B/api/collections/2 | grep -Fx '[{"id":1,"name":"動物","model":"偽-埋め","documents":1,"chunks":1}]'
+          # MCP(本文に別のポートの URL があるので、Cookie を選ぶ curl のために $B を先に書く): 管理する人がサーバーを足し、会話で選ぶと、道具を使えるモデルに「mcp番号_名前」の道具を渡す。読むだけのサーバーは readOnlyHint の道具だけ
+          curl -s -X PUT -d '{"model":"偽-大"}' $B/api/conversations/1 | grep -F '"model":"偽-大"'
+          curl -s $B/api/mcp | grep -Fx '[]'
+          curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{"name":"x","url":"ftp://a"}' $B/api/mcp | grep -x 400
+          curl -s $B/api/mcp -X POST -d '{"name":"偽","url":"http://127.0.0.1:11446/mcp"}' | grep -Fx '[{"id":1,"name":"偽","url":"http://127.0.0.1:11446/mcp","token":false,"write":false}]'
+          curl -s -X POST $B/api/mcp/1/test | grep -Fx '{"tools":[{"name":"echo","description":"Echo back the text"},{"name":"broken","description":"Always fails"}]}'
+          curl -s -X PUT -d '{"servers":[1,9]}' $B/api/conversations/1/mcp | grep -Fx '[{"id":1,"name":"偽","url":"http://127.0.0.1:11446/mcp","token":false,"write":false}]'
+          curl -s -o /dev/null -X POST -d '{"role":"user","content":"MCP でメモして"}' $B/api/threads/$T4/messages
+          curl -s -X POST -d "{\"thread\":$T4}" $B/api/chat | tee 出力/MCP答え | grep -F '{"tool":{"name":"mcp1_echo","summary":"🔌 偽 の echo を使いました"}}'
+          [ "$(grep -c mcp1_add_note 出力/MCP答え)" = 0 ]
+          grep -o '"content":"[^"]*"' 出力/MCP答え | sed 's/"content":"//; s/"$//' | tr -d '\n' | grep -F 'こだま: やあ'
+          # 変えられるサーバー(SSE で答える)なら add_note も渡す
+          curl -s $B/api/mcp/1 -X PUT -d '{"write":true,"url":"http://127.0.0.1:11446/sse"}' | grep -F '"url":"http://127.0.0.1:11446/sse","token":false,"write":true}'
+          curl -s -X POST -d "{\"thread\":$T4}" $B/api/chat | tee 出力/MCP書き答え | grep -F '{"tool":{"name":"mcp1_add_note","summary":"🔌 偽 の add_note を使いました"}}'
+          grep -o '"content":"[^"]*"' 出力/MCP書き答え | sed 's/"content":"//; s/"$//' | tr -d '\n' | grep -F 'メモを足しました: 牛乳'
+          # 鍵(Bearer)。一覧には鍵を出さない
+          curl -s $B/api/mcp/1 -X PUT -d '{"url":"http://127.0.0.1:11446/secure"}' > /dev/null
+          curl -s -X POST $B/api/mcp/1/test | grep -F 'つながりませんでした'
+          curl -s -X PUT -d '{"token":"試し鍵"}' $B/api/mcp/1 | grep -F '"token":true'
+          curl -s -X POST $B/api/mcp/1/test | grep -F '{"name":"add_note"'
+          [ "$(curl -s $B/api/mcp | grep -c 試し鍵)" = 0 ]
+          # つながらないサーバーは知らせて飛ばす。道具を使えないモデルには渡さない
+          curl -s $B/api/mcp/1 -X PUT -d '{"url":"http://127.0.0.1:1/mcp"}' > /dev/null
+          curl -s -X POST -d "{\"thread\":$T4}" $B/api/chat | grep -F '🔌 MCP サーバー『偽』につながりませんでした'
+          curl -s -X PUT -d '{"model":"偽"}' $B/api/conversations/1 | grep -F '"model":"偽"'
+          curl -s -X POST -d "{\"thread\":$T4}" $B/api/chat | grep -F 'は道具を使えないので、MCP サーバーの道具は渡しません'
+          curl -s -X PUT -d '{"model":"偽-大"}' $B/api/conversations/1 | grep -F '"model":"偽-大"'
+          curl -s -X PUT -d '{"servers":[]}' $B/api/conversations/1/mcp | grep -Fx '[]'
+          curl -s -X DELETE $B/api/mcp/1 | grep -Fx '[]'
+          curl -s -o /dev/null -w '%{http_code}\n' -X DELETE $B/api/mcp/1 | grep -x 404
           curl -s -X PUT -d '{"model":"偽-大"}' $B/api/conversations/1 | grep -F '"model":"偽-大"'
           curl -s -X PUT -d '{"model":"偽"}' $B/api/conversations/1 | grep -F '"model":"偽"'
           curl -s -X DELETE $B/api/conversations/1 | grep -F '{"deleted":true}'
           # 会話を消すと添付も消える
           curl -s -o /dev/null -w '%{http_code}\n' $B/api/attachments/1 | grep -x 404
-          kill %1 %2
+          kill %1 %2 $(cat 出力/偽MCP.pid)
       - name: モードと、モデル帳(調べもの・おすすめ・手直し)
         run: |
           ./出力/偽Ollama 11435 > 出力/偽Ollama2.log 2>&1 &
