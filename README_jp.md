@@ -142,6 +142,8 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 1. まだアカウントがなければ、`http://localhost:ポート/#setup=はじめの鍵` を開きます。ログインの画面が鍵を欄に入れ、鍵の欄を隠し、アドレスの欄から消すので、名前と合言葉を決めるだけで済みます。`#` の後ろはサーバーに送られないので、鍵は要求や記録に載りません
 2. その URL でなく画面を開いた人には、今までどおり端末の鍵が要ります。画面が鍵を見せることはしません(Tailscale Serve では、ほかの機械からも 127.0.0.1 から来るため)
 3. 会話の上の「はじめる準備」に、Ollama・モデル・砂場・ウェブ検索を並べ、そろったものに ✓ を、足りないものに用意のしかたを出します。「あとで」を押すと、足りないものの組が変わるまで出しません
+4. 起動したときに Ollama が答えず、その場所がこの機械(`localhost`・`127.0.0.1`)なら、アプリが `ollama serve` を後ろで動かし(macOS では Ollama のアプリを開き)、10 秒まで待ちます
+5. モデルがなければ、「はじめる準備」が GPU のメモリ(NVIDIA は `nvidia-smi`、Apple シリコンは共有のメモリの 3 分の 2)に合うモデルをすすめます。24GB から `qwen3:30b`、12GB から `qwen3:14b`、7GB から `qwen3:8b`、ほかは `qwen3:4b` です。管理する人には「⬇ … を取ってくる」ボタンが出て、進み具合を見せながら取ってきます。一覧は `準備.suru` にあります
 
 ### モードとモデル帳
 
@@ -448,6 +450,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [インストーラ/ohanashi.iss](インストーラ/ohanashi.iss) | Windows のインストーラー(Inno Setup)。Windows の流れが作る |
 | [検索箱.suru](検索箱.suru) | ウェブ検索の SearXNG をコンテナで動かし、⚙ で入れた Ollama の API キーをしまう |
 | [更新.suru](更新.suru) | アプリの版(`アプリ版`)と、GitHub Releases の新しい版を見て、インストーラーで入れ直す |
+| [準備.suru](準備.suru) | Ollama が答えなければ動かす、GPU のメモリを読む、おすすめのモデルを選ぶ、取ってくるのを中継する |
 | [起動.sh](起動.sh) | 作って動かし、画面から頼まれたときや新しいコミットがあるときに更新して動かし直す |
 | [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`準備.js` ははじめる準備、`検索.js` はウェブ検索の鍵、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | PDF の文を取り出す [pdf.js](https://github.com/mozilla/pdf.js)(pdfjs-dist 4.10.38 の `legacy/build/pdf.min.mjs`・`pdf.worker.min.mjs` と `cmaps/`。Apache-2.0、[LICENSE](画面/外/pdfjs/LICENSE)) |
@@ -474,6 +477,8 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `GET /api/status` | Ollama が答えるかと、今メモリに読み込んであるモデル(Ollama の `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":バイト,"vram":GPU に載せたバイト,"expires":…}, …]}` か `{"ok":false,"error":…}`(いつも 200)。画面が答えを待つ間に聞きます |
 | `GET /api/models` | 入っているモデルの名前と、モデル帳とおすすめ `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":バイト,"family":…,"params":10億の数,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…}かnull,"notes":…,"researcher":…,"researched":時刻,"failed":真偽,"manual":真偽},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
 | `PUT /api/models` | モデル帳を手で直す `{"name":…,"summary":…,"scores":{…},"notes":…}`(`"manual":false` なら手直しをやめて、次に調べ直す) |
+| `GET /api/setup` | GPU のメモリとおすすめのモデル `{"gpu":{"memory":GB,"source":"NVIDIA"・"Apple"・""},"recommended":{"name":…,"size":GB}}` |
+| `POST /api/models/pull` | モデルを取ってくる `{"name":…}`(管理する人だけ)。1行1つの JSON(`{"status":…,"total":…,"completed":…}` か `{"error":…}`)で流し、最後は `{"done":true}` |
 | `POST /api/models/research` | 調べ直す `{"name":…(省くと全部),"researcher":…(省くと選ぶ)}`。様子は `/api/info` の `"catalog":{"state":…,"done":…,"total":…,"researcher":…,"message":…}` |
 | `GET /api/conversations` | 会話の一覧(新しく話した順。`"threads"` はスレッドの数) |
 | `POST /api/search` | 題か発言に言葉を含むスレッド `{"q":…}` → `[{"id":会話,"thread":スレッド,"title":…,"threadTitle":…,"snippet":…}, …]` |

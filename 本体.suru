@@ -8,6 +8,8 @@
 #   POST   /api/auth/login・setup・logout    … ログインする {"name":…,"password":…}・はじめの人を作る {"code":…,"name":…,"password":…}・ログアウトする
 #   PUT    /api/auth/password                … 自分の合言葉を変える {"current":…,"password":…}
 #   GET・POST /api/users、PUT・DELETE /api/users/番号 … 管理する人だけ。アカウントの一覧・作る・合言葉を変える・消す
+#   GET    /api/setup                        … GPU のメモリとおすすめのモデル {"gpu":{"memory":GB,"source":"NVIDIA"|"Apple"|""},"recommended":{"name":…,"size":GB}}
+#   POST   /api/models/pull                  … モデルを取ってくる {"name":…}。様子を1行1つの JSON({"status","total","completed"} か {"error"})で流し、最後に {"done":true}(管理する人だけ)
 #   GET    /api/info                         … Ollama の宛先と版、ウェブ検索と砂場を使えるか
 #   GET    /api/status                       … Ollama につながるかと、今メモリに読み込んであるモデル(GET /api/ps)
 #                                               {"ok":真,"loaded":[{"name":…,"size":…,"vram":…,"expires":…}, …]} か {"ok":偽,"error":…}
@@ -104,6 +106,7 @@
 「資料」 を 読み込む
 「MCP」 を 読み込む
 「ブラウザ」 を 読み込む
+「準備」 を 読み込む
 
 # --- JSON の応答 ---
 
@@ -2668,6 +2671,8 @@ s に 問い を 接続 で 道案内する とは
   そうでなければ もし 道 = 「/api/update」 ならば s で 方法 を 版更新応答して 接続 へ 方法 で 動作送信する
   そうでなければ もし 道 = 「/api/models」 かつ 方法 = 「PUT」 ならば s で 問い を モデル直し応答して 接続 へ 方法 で 動作送信する
   そうでなければ もし 道 = 「/api/models」 ならば s を モデル応答して 接続 へ 方法 で 動作送信する
+  そうでなければ もし 道 = 「/api/models/pull」 かつ 方法 = 「POST」 ならば s で 問い を 接続 に 取込受付する
+  そうでなければ もし 道 = 「/api/setup」 ならば 準備応答して 接続 へ 方法 で 動作送信する
   そうでなければ もし 道 = 「/api/models/research」 かつ 方法 = 「POST」 ならば s で 問い を 調べ直し応答して 接続 へ 方法 で 動作送信する
   そうでなければ もし 道 = 「/api/search」 かつ 方法 = 「POST」 ならば s で 問い を 検索応答して 接続 へ 方法 で 動作送信する
   そうでなければ もし 道 = 「/api/search」 ならば 405 で 「POST で送ってください」 を 誤り応答にして 接続 へ 方法 で HTTP内の応答送信する
@@ -2689,8 +2694,22 @@ s に 問い を 接続 で 道案内する とは
 
 # 管理する人だけの道: 再起動・モデル帳を直す・調べ直す・利用者(アカウント)の管理
 文字列 が 文字列 で 管理道である は 真偽 を 返す
-道 が 方法 で 管理道である とは 道 = 「/api/restart」 または 道 = 「/api/update」 または （道 = 「/api/mcp」 かつ 方法 ≠ 「GET」） または 道 が 「/api/mcp/」 で 先頭一致である または 道 = 「/api/models/research」 または （道 = 「/api/models」 かつ 方法 = 「PUT」） または
-    道 = 「/api/users」 または 道 が 「/api/users/」 で 先頭一致である または 道 = 「/api/search-key」
+道 が 方法 で 管理道である とは 道 = 「/api/restart」 または 道 = 「/api/update」 または （道 = 「/api/mcp」 かつ 方法 ≠ 「GET」） または 道 が 「/api/mcp/」 で 先頭一致である または 道 = 「/api/models/research」 または
+    道 = 「/api/models/pull」 または （道 = 「/api/models」 かつ 方法 = 「PUT」） または 道 = 「/api/users」 または 道 が 「/api/users/」 で 先頭一致である または 道 = 「/api/search-key」
+
+# GET /api/setup: GPU のメモリと、それに合うおすすめのモデル
+準備応答する は HTTP内の応答 を 返す 入出力動作
+準備応答する とは 以下の入出力手順です
+  g とは 準備内のGPUメモリ取得した 結果
+  （g を 準備内の準備JSONにして JSON応答にする） を 結果にする
+  以上です
+
+# POST /api/models/pull {"name":…}: Ollama からモデルを取ってくる様子を1行1つの JSON で流す(管理する人だけ)
+設定 で HTTP内の要求 を 数 に 取込受付する は 数 を 返す 入出力動作
+s で 問い を 接続 に 取込受付する とは
+  もし 名 = 「」 ならば （400 で 「取ってくるモデルの名前(name)がありません」 を 誤り応答にする） を 接続 へ 「POST」 で HTTP内の応答送信する
+  そうでなければ 名 を s の 基点 で 接続 に 準備内の取込中継する
+ただし 名 とは （問い の 本文 を 安全解析する） から 「name」 を 「」 で 文字項目取得して 空白除去する
 
 # 応答を作る動作を行い、できた応答を送る
 HTTP内の応答 を 返す 入出力動作 を 数 へ 文字列 で 動作送信する は 数 を 返す 入出力動作
@@ -2870,7 +2889,7 @@ s を SearXNG確認する とは 以下の入出力手順です
   g とは u を GitHub確認した 結果
   s とは g を 利用者準備した 結果
   s の 共帳 を （db を 受け取って （db を モデル帳内のモデル帳表作成する） を 返すこと） で 会話帳内の帳使用する
-  版 とは （s の 基点 を Ollama窓口にする） を Ollama版取得した 結果
+  版 とは s の 基点 を 準備内のOllama確保した 結果
   もし 版 が
     v という 成功 ならば （「Ollama 」 + v + 「(」 + s の 基点 + 「)とつながりました。」） を 表示する
     e という 失敗 ならば （「注意: 」 + s の 基点 + 「 の Ollama に聞けませんでした(」 + e + 「)。Ollama を起動してから、画面を開き直してください。」） を 表示する

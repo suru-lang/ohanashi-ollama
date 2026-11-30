@@ -142,6 +142,8 @@ With `--open`, the app opens the page in the default browser when it starts (`st
 1. If there is no account yet, it opens `http://localhost:port/#setup=setup key`. The login page puts the key into the form, hides the key field and removes it from the address bar, so you only choose a name and password. The part after `#` is not sent to the server, so the key does not appear in requests or logs
 2. Anyone who opens the page without that URL still needs the key from the terminal. The page never shows the key (with Tailscale Serve, other machines also reach the app from 127.0.0.1)
 3. Above the conversation, "はじめる準備" ("getting ready") lists Ollama, models, the sandbox and web search, with a ✓ for what is ready and how to set up what is missing. "あとで" ("later") hides it until the set of missing things changes
+4. If Ollama doesn't answer at start and its address is this machine (`localhost` or `127.0.0.1`), the app runs `ollama serve` in the background (on macOS it opens the Ollama app) and waits up to 10 seconds
+5. If there are no models, "はじめる準備" recommends one that fits the GPU memory (NVIDIA through `nvidia-smi`; on Apple silicon two thirds of the shared memory): `qwen3:30b` from 24GB, `qwen3:14b` from 12GB, `qwen3:8b` from 7GB, otherwise `qwen3:4b`. The administrator gets a "⬇ … を取ってくる" ("get …") button that pulls it with progress. The list is in `準備.suru`
 
 ### Modes and the model notebook
 
@@ -448,6 +450,7 @@ The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:
 | [インストーラ/ohanashi.iss](インストーラ/ohanashi.iss) | The Windows installer (Inno Setup), built by the Windows workflow |
 | [検索箱.suru](検索箱.suru) | Runs SearXNG in a container for web search, and stores the Ollama API key set in ⚙ |
 | [更新.suru](更新.suru) | The app version (`アプリ版`); checks GitHub Releases for a new version and reinstalls with the installer |
+| [準備.suru](準備.suru) | Starts Ollama if it doesn't answer, reads the GPU memory, picks the recommended model and relays pulling it |
 | [起動.sh](起動.sh) | Builds and runs, and updates and restarts when asked from the page or when there are new commits |
 | [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `準備.js` shows the setup checklist, `検索.js` stores the web search key, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | [pdf.js](https://github.com/mozilla/pdf.js) for extracting PDF text (`legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` and `cmaps/` of pdfjs-dist 4.10.38; Apache-2.0, [LICENSE](画面/外/pdfjs/LICENSE)) |
@@ -474,6 +477,8 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `GET /api/status` | Whether Ollama answers, and the models loaded in memory now (Ollama's `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":bytes,"vram":bytes on the GPU,"expires":…}, …]}` or `{"ok":false,"error":…}` (always 200). The page asks it while waiting for an answer |
 | `GET /api/models` | Names of installed models, the model notebook and recommendations `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":bytes,"family":…,"params":billions,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…} or null,"notes":…,"researcher":…,"researched":time,"failed":bool,"manual":bool},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
 | `PUT /api/models` | Edit the model notebook by hand `{"name":…,"summary":…,"scores":{…},"notes":…}` (with `"manual":false`, stop hand-editing and re-research next time) |
+| `GET /api/setup` | GPU memory and the recommended model `{"gpu":{"memory":GB,"source":"NVIDIA"/"Apple"/""},"recommended":{"name":…,"size":GB}}` |
+| `POST /api/models/pull` | Pull a model `{"name":…}` (administrator only). Streams one JSON per line (`{"status":…,"total":…,"completed":…}` or `{"error":…}`) and ends with `{"done":true}` |
 | `POST /api/models/research` | Re-research `{"name":… (all if omitted),"researcher":… (chosen if omitted)}`. Progress is in `/api/info`'s `"catalog":{"state":…,"done":…,"total":…,"researcher":…,"message":…}` |
 | `GET /api/conversations` | The list of conversations (most recently talked first; `"threads"` is the number of threads) |
 | `POST /api/search` | Threads whose title or messages contain the words `{"q":…}` → `[{"id":conversation,"thread":thread,"title":…,"threadTitle":…,"snippet":…}, …]` |

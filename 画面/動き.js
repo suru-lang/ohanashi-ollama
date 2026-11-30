@@ -118,7 +118,8 @@ async function モデル読込() {
     おすすめ = j.recommended || {};
     見えるモデル群 = 目録.filter((m) => m.capabilities.includes("vision")).map((m) => m.name);
     見えないモデル群 = new Set(目録.filter((m) => m.capabilities.length && !m.capabilities.includes("vision")).map((m) => m.name));
-    if (モデル群.length === 0) 知らせる("Ollama にモデルがありません。ターミナルで「ollama pull llama3.2」のように入れてから、読み込み直してください。");
+    // モデルがないときは、下の「はじめる準備」が入れ方(と、取ってくるボタン)を出す
+    if (モデル群.length === 0) 知らせる("Ollama にモデルがありません。下の「はじめる準備」を見てください。");
     else 知らせる("");
   } catch (e) {
     モデル群 = [];
