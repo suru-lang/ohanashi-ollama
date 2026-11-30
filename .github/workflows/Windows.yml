@@ -16,6 +16,9 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      # タグで、SignPath の鍵があれば、exe とインストーラーに署名する(#115。README の「コード署名の決まり」)
+      SIGNPATH_ON: ${{ github.ref_type == 'tag' && secrets.SIGNPATH_API_TOKEN != '' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -90,6 +93,31 @@ jobs:
           ls -la pkg/ohanashi-ollama
           (cd pkg && zip -qr ohanashi-ollama-windows-x64.zip ohanashi-ollama)
           du -h pkg/ohanashi-ollama-windows-x64.zip
+      - name: 署名する exe を渡す
+        id: unsigned-exe
+        if: env.SIGNPATH_ON == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-exe
+          path: pkg/ohanashi-ollama/ohanashi-ollama.exe
+      - name: exe に署名する(SignPath。承認を待つ)
+        if: env.SIGNPATH_ON == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ohanashi-ollama
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: exe
+          github-artifact-id: ${{ steps.unsigned-exe.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: pkg/signed-exe
+      - name: 署名した exe で固め直す
+        if: env.SIGNPATH_ON == 'true'
+        run: |
+          cp pkg/signed-exe/ohanashi-ollama.exe pkg/ohanashi-ollama/ohanashi-ollama.exe
+          rm pkg/ohanashi-ollama-windows-x64.zip
+          (cd pkg && zip -qr ohanashi-ollama-windows-x64.zip ohanashi-ollama)
       - name: 固めたものが MSYS2 の外でも動くか
         shell: pwsh
         run: |
@@ -123,6 +151,28 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Get-ChildItem pkg\ohanashi-setup-*.exe | Rename-Item -NewName ohanashi-setup.exe
           Get-Item pkg\ohanashi-setup.exe | Select-Object Name, Length
+      - name: 署名するインストーラーを渡す
+        id: unsigned-setup
+        if: env.SIGNPATH_ON == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-setup
+          path: pkg/ohanashi-setup.exe
+      - name: インストーラーに署名する(SignPath。承認を待つ)
+        if: env.SIGNPATH_ON == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ohanashi-ollama
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.unsigned-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: pkg/signed-setup
+      - name: 署名したインストーラーにする
+        if: env.SIGNPATH_ON == 'true'
+        run: cp pkg/signed-setup/ohanashi-setup.exe pkg/ohanashi-setup.exe
       - name: インストーラーで入れて、ショートカットの引数で動かす
         # Ollama と Podman を取ってくるのは飛ばす(/skipdeps=1)。会話は %LOCALAPPDATA%\ohanashi にしまい、消しても残る
         shell: pwsh

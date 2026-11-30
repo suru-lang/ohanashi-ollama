@@ -824,6 +824,14 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 - Voice: turn voice into text with a local speech model (whisper) so it never leaves the machine; choose the reading voice and speed
 - Login: skip the password with the Tailscale Serve identity (`Tailscale-User-Login`), more than one administrator, per-person GitHub tokens
 
+## Code signing policy
+
+The Windows release files (`ohanashi-ollama.exe` and `ohanashi-setup-<version>.exe`) are going to be signed. Free code signing is provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org) (we have applied; until it is approved, releases are unsigned).
+
+- **What is signed:** only files built from this repository by the [Windows workflow](.github/workflows/Windows.yml) on GitHub-hosted runners, from a `v*` tag. Nothing built on a personal computer is signed. The installer downloads Ollama and Podman from their official sites; those are signed by their own publishers, not by us.
+- **Roles:** committers and reviewers are the members of the [suru-lang](https://github.com/suru-lang) organization; every change goes through a pull request. Each signing request is approved by the maintainer, [sugarsweetrobotics](https://github.com/sugarsweetrobotics).
+- **Privacy:** this program doesn't send information to other networked systems unless the user sets it up or asks for it. It talks to the user's own Ollama; to web search (the user's SearXNG, or Ollama's web search API with the user's key) only when the user turns web search on or the model researches its catalog; to GitHub only with the user's token or, for installed copies, to check `api.github.com` for a new release; and to the container engine on the same computer. Conversations stay in the local database.
+
 ## License
 
 [MIT](LICENSE)

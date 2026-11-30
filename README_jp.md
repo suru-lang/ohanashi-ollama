@@ -824,6 +824,14 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 - 声: 手元の音声モデル(whisper)で声を文字にして、声を外へ出さない。読む声と速さを選ぶ
 - ログイン: Tailscale Serve の身元(`Tailscale-User-Login`)で合言葉を省く、管理する人を増やす、人ごとの GitHub の鍵
 
+## コード署名の決まり
+
+Windows のリリースのファイル(`ohanashi-ollama.exe` と `ohanashi-setup-版.exe`)には署名をします。無料のコード署名は [SignPath.io](https://signpath.io)、証明書は [SignPath Foundation](https://signpath.org) によるものです(申し込み中です。認められるまでは、リリースに署名はありません)。
+
+- **署名するもの:** このリポジトリから、GitHub が用意する機械の上で、[Windows の流れ](.github/workflows/Windows.yml)が `v*` のタグで作ったものだけです。個人の PC で作ったものには署名しません。インストーラーは Ollama と Podman を公式のサイトから取ってきます。それらは、それぞれの作り手が署名したもので、私たちの署名ではありません。
+- **役割:** コミットとレビューは [suru-lang](https://github.com/suru-lang) organization の人がし、変更はすべて pull request を通します。署名の頼みは、ひとつずつ保守する人([sugarsweetrobotics](https://github.com/sugarsweetrobotics))が承認します。
+- **プライバシー:** このプログラムは、使う人が設定したり頼んだりしない限り、ほかのネットワークの機械に情報を送りません。話す相手は、使う人の Ollama、ウェブ検索(使う人の SearXNG か、使う人の鍵での Ollama の web 検索 API。ウェブ検索を入れたときか、モデル帳を調べるときだけ)、GitHub(使う人の鍵があるときと、インストーラーで入れたものが `api.github.com` で新しいリリースを見るとき)、同じ機械のコンテナの機です。会話は手元の帳にしまいます。
+
 ## ライセンス
 
 [MIT](LICENSE)
