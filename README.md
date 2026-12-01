@@ -17,7 +17,7 @@ A web app for chatting in the browser with LLMs from [Ollama](https://ollama.com
 - Keep "📜 決まり" (rules) you want the model to follow, such as "rules for writing code", under names, and attach them to conversations under ⚙ (any number). Rules are read for every answer, so editing one affects every conversation it is attached to. You can also choose rules attached to new conversations from the start. For answers using the sandbox or GitHub, the `OHANASHI.md` (or else `AGENTS.md` or `CLAUDE.md`) of repositories in the work folder is read as rules too
 - "🗂 記憶" (memory): things the model should read in every conversation, such as your preferences and environment. Models that can use tools remember on their own as you talk (`remember`) and forget on request (`forget`). Under ⚙ you can view, add, edit, delete, or turn it off
 - The in-progress thoughts of thinking models (qwen3, deepseek-r1 and so on) and the traces of sandbox and GitHub tool use are shown folded under "途中経過" (progress) (click to open)
-- With "💻 砂場" on, the model writes and runs code in a Docker container and checks the results before answering (needs Docker and a model that can use tools). Per conversation, the container can also be allowed to reach the internet for pip and apt
+- With "💻 砂場" on, the model writes and runs code in a Docker or Podman container and checks the results before answering (needs Docker or Podman and a model that can use tools). Per conversation, the container can also be allowed to reach the internet for pip and apt
 - "作り直す" (regenerate) the last answer, or "もう一度" (retry) after a failure
 - Shows answer speed (tokens per second)
 - With "🌐 ウェブ" on, it searches the web before answering, with sources at the end of the answer (needs a self-hosted SearXNG or an Ollama API key)
@@ -46,6 +46,19 @@ kumu 実行
 
 Once started, open http://localhost:8080/ in a browser. The page files are read from `画面/` in the current folder, so start it in this folder.
 
+### Installing on Windows
+
+On Windows, one installer sets everything up, so you don't need Suru or a terminal. Get `ohanashi-setup-<version>.exe` from the [latest release](https://github.com/suru-lang/ohanashi-ollama/releases/latest) (builds newer than the release are in the `ohanashi-setup` artifact of the [Windows workflow](https://github.com/suru-lang/ohanashi-ollama/actions/workflows/Windows.yml)).
+
+1. Run `ohanashi-setup.exe`. It installs for the current user into `%LOCALAPPDATA%\Programs\ohanashi` (no admin needed) and adds "おはなし" to the Start menu (and the desktop if you choose).
+2. If Ollama isn't installed, it downloads the official installer and installs it.
+3. With "砂場と検索を使う" ("use the sandbox and search") checked (the default) and no Podman or Docker, it installs Podman. If WSL is missing, Windows asks for admin once and needs a restart; after the restart, ohanashi starts by itself and continues.
+4. "おはなし" starts the app and opens the browser with the first-account key. The setup checklist then helps with the rest (a model, the sandbox image, SearXNG).
+
+Conversations and work folders are kept in `%LOCALAPPDATA%\ohanashi`, so reinstalling or updating doesn't touch them. Uninstalling asks whether to delete them. The installer isn't signed yet, so SmartScreen may warn; choose "More info" → "Run anyway".
+
+When a new version is released, ⚙ shows "新しい版 X があります" ("version X is available"; checked at start and once a day). When the admin presses "⬇ 版 X にして再起動", the app downloads the new installer, installs it silently and restarts. The page reloads by itself.
+
 ### Arguments
 
 ```sh
@@ -62,8 +75,9 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--db FILE` | The SQLite file storing conversations | `ohanashi.db` |
 | `--screen FOLDER` | The folder of page files | `画面` |
 | `--searxng URL` | SearXNG used for web search | The environment variable `SEARXNG_URL`, or else not used |
-| `--sandbox-image IMAGE` | The sandbox container's image | `ohanashi-sandbox` (if present locally; otherwise `python:3.12-slim`) |
+| `--sandbox-image IMAGE` | The sandbox container's image | `ohanashi-sandbox` (if built locally; otherwise `ghcr.io/suru-lang/ohanashi-sandbox:latest`) |
 | `--sandbox-network NETWORK` | The `--network` of the sandbox container | `none` (no outside access) |
+| `--container-engine docker\|podman` | The command that runs the sandbox containers (a path also works) | `docker` if it answers, otherwise `podman` |
 | `--work FOLDER` | The parent of work folders shared with the sandbox | `作業` |
 | `--web-search URL` | The web search API | `https://ollama.com/api/web_search` |
 | `--control FOLDER` | The folder for talking with 起動.sh (起動.sh adds it) | None (can't restart from the page) |
@@ -77,6 +91,10 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--research-max-size GB` | The upper limit on the size of the researching model (GB; doesn't apply to a named model) | None |
 | `--no-research` | Don't research the model notebook (only record size and capabilities) | Research (when web search is available) |
 | `--no-web-tools` | Don't give models the tools to search the web (`web_search` and `web_fetch`) | Give them (when web search is available and the model can use tools) |
+| `--open` | Open the page in the default browser after starting (with the setup key when there is no account yet) | Don't open |
+| `--no-searxng` | Don't start the SearXNG container even when no web search is set up | Start it (when Docker or Podman is available) |
+| `--update-from-releases` | Show new GitHub Releases in ⚙ and allow installing them from the page (the Windows installer's shortcut adds it) | Don't check |
+| `--releases-url URL` | Where to check for new versions (JSON shaped like GitHub's `releases/latest`; for tests and forks) | None (suru-lang/ohanashi-ollama with `--update-from-releases`) |
 
 ### Running with 起動.sh (restart from the page, update on new commits)
 
@@ -116,6 +134,14 @@ To use the page, you log in with a name and password.
 5. The GitHub token (`GITHUB_TOKEN`), "🔄 最新にして再起動" (update and restart), and editing and re-researching the model notebook are for the administrator only
 
 A login lasts 30 days. Changing your password ends logins on other machines. If someone forgets their password, the administrator can change it under "アカウント".
+
+### Opening the browser and the setup checklist
+
+With `--open`, the app opens the page in the default browser when it starts (`start` on Windows, `open` on macOS, `xdg-open` elsewhere). The Windows installer's shortcut will use it.
+
+1. If there is no account yet, it opens `http://localhost:port/#setup=setup key`. The login page puts the key into the form, hides the key field and removes it from the address bar, so you only choose a name and password. The part after `#` is not sent to the server, so the key does not appear in requests or logs
+2. Anyone who opens the page without that URL still needs the key from the terminal. The page never shows the key (with Tailscale Serve, other machines also reach the app from 127.0.0.1)
+3. Above the conversation, "はじめる準備" ("getting ready") lists Ollama, models, the sandbox and web search, with a ✓ for what is ready and how to set up what is missing. "あとで" ("later") hides it until the set of missing things changes
 
 ### Modes and the model notebook
 
@@ -236,7 +262,11 @@ From `curl` and so on, export with `GET /api/conversations/NUMBER/export` (`?for
 
 Web search uses a self-hosted [SearXNG](https://docs.searxng.org/) or [Ollama's web search API](https://docs.ollama.com/capabilities/web-search). If both are available, SearXNG is used. With neither, the "🌐 ウェブ" button can't be pressed.
 
-**SearXNG** (no account or key needed). With Docker, run it like this.
+**Nothing to set up with Docker or Podman.** If neither `--searxng` (`SEARXNG_URL`) nor `OLLAMA_API_KEY` is given and Docker or Podman is available, the app makes and starts the container `ohanashi-searxng` (`docker.io/searxng/searxng`, open only to this machine at `http://127.0.0.1:8888`) and uses it. Its settings (JSON answers allowed, limiter off) are written to the `searxng` folder next to the database. The first time, pulling the image takes a few minutes; after that it starts the existing container. To not do this, start with `--no-searxng`.
+
+**Without Docker or Podman, the key goes in ⚙.** The first account can paste [Ollama's API key](https://ollama.com/settings/keys) in "🌐 ウェブ検索" under ⚙ (or in the setup checklist). It is stored in the database, used only for search, and never sent back to the page. `OLLAMA_API_KEY` takes precedence.
+
+**Running SearXNG yourself** (no account or key needed). With Docker, run it like this.
 
 ```sh
 mkdir -p searxng
@@ -272,14 +302,14 @@ The search words (the last question) are sent from SearXNG to search services, o
 
 ### Running code in the sandbox
 
-With [Docker](https://www.docker.com/products/docker-desktop/) running, you can press "💻 砂場" next to the input. Sending with it on gives the model two tools.
+With [Docker](https://www.docker.com/products/docker-desktop/) or [Podman](https://podman.io/) running, you can press "💻 砂場" next to the input. Docker is used if it answers, otherwise Podman (on Windows and macOS, a stopped Podman machine is started when the app starts). Sending with it on gives the model two tools.
 
 - `run`: runs a shell command (up to 120 seconds each)
 - `write_file`: writes a file
 
 When the model calls a tool, it is carried out inside the conversation's container (`ohanashi-PORT-CONVERSATION_NUMBER`), and the result is returned to the model to continue answering (up to 30 times per answer). Written files and command output appear in the answer as they are. The container's `/work` is the same folder as the local `作業/CONVERSATION_NUMBER`, so you can open the resulting files locally.
 
-Use it with tool-capable models (qwen3 and so on). The first use pulls the image, so `docker pull python:3.12-slim` beforehand saves waiting. The container initially has no outside network, so `pip install` and `apt-get install` don't work. For conversations that need them, check "💻 砂場からインターネットにつなぐ" ("connect the sandbox to the internet") in the ⚙ settings. The next time the sandbox is used, the container is recreated with `--network bridge` (files in the work folder remain, but anything installed before is gone). To connect in every conversation, start with `--sandbox-network bridge`. For other languages, change the image, as in `--sandbox-image node:22`.
+Use it with tool-capable models (qwen3 and so on). The first use pulls the image (about 1GB for the default one; the answer shows "砂場のイメージ … を取ってきています" ("pulling the sandbox image")), so `docker pull ghcr.io/suru-lang/ohanashi-sandbox:latest` (or `podman pull …`) beforehand saves waiting. The container initially has no outside network, so `pip install` and `apt-get install` don't work. For conversations that need them, check "💻 砂場からインターネットにつなぐ" ("connect the sandbox to the internet") in the ⚙ settings. The next time the sandbox is used, the container is recreated with `--network bridge` (files in the work folder remain, but anything installed before is gone). To connect in every conversation, start with `--sandbox-network bridge`. For other languages, change the image, as in `--sandbox-image node:22`.
 
 The container is removed when the conversation is deleted (the work folder remains). Commands the model runs are carried out without confirmation, so don't put important files in the work folder.
 
@@ -287,16 +317,18 @@ When files are created or changed in the work folder during an answer, links lik
 
 #### Making Word, PDF, Excel and PowerPoint files
 
-If you build `ohanashi-sandbox`, a sandbox image that can make documents, the model is also given the tool `make_document`. Ask "今の話を Word の報告にまとめて" ("sum this up as a Word report"), "PDF にして" ("make it a PDF"), "この表を Excel にして" ("make this table an Excel file") or "スライドにして" ("make it slides"), and the model writes the contents in Markdown and turns them into Word (docx), PDF, Excel (xlsx) or PowerPoint (pptx) inside the sandbox. The resulting file can be downloaded from the link at the end of the answer.
+The default sandbox image can make documents, so the model is also given the tool `make_document`. Ask "今の話を Word の報告にまとめて" ("sum this up as a Word report"), "PDF にして" ("make it a PDF"), "この表を Excel にして" ("make this table an Excel file") or "スライドにして" ("make it slides"), and the model writes the contents in Markdown and turns them into Word (docx), PDF, Excel (xlsx) or PowerPoint (pptx) inside the sandbox. The resulting file can be downloaded from the link at the end of the answer.
 
 - Excel: each Markdown table becomes a sheet, named after the heading before it. `1,200`, `5%` and `¥980` become numbers, and cells starting with "=" like `=SUM(B2:B4)` become formulas
 - PowerPoint: `#` is the title slide and each `##` is a slide (16:9), with bullet lists, text and code, plus one table or image
+
+To build the image yourself (when changing `砂場/`):
 
 ```sh
 docker build -t ohanashi-sandbox 砂場    # about 1GB; restart after building
 ```
 
-The image is `python:3.12-slim` (Debian bookworm) plus pandoc, WeasyPrint, python-docx, openpyxl, python-pptx, matplotlib and Japanese fonts (Noto CJK) ([砂場/Dockerfile](砂場/Dockerfile)). Started without `--sandbox-image`, it uses `ohanashi-sandbox` if present and says "砂場: ohanashi-sandbox で、Word・PDF・Excel・PowerPoint を作れます" ("sandbox: Word, PDF, Excel and PowerPoint files can be made with ohanashi-sandbox"). Otherwise it uses `python:3.12-slim` as before and doesn't give `make_document`. [起動.sh](起動.sh) rebuilds the image when `砂場/` changes (skipped without Docker). For elaborate documents with tables and charts, the model can also write python (python-docx, openpyxl, python-pptx, matplotlib) with `run`. If you built the image before, build it again (`起動.sh` rebuilds it automatically).
+The image is `python:3.12-slim` (Debian bookworm) plus pandoc, WeasyPrint, python-docx, openpyxl, python-pptx, matplotlib and Japanese fonts (Noto CJK) ([砂場/Dockerfile](砂場/Dockerfile)). Started without `--sandbox-image`, it uses `ohanashi-sandbox` if built locally, otherwise the published `ghcr.io/suru-lang/ohanashi-sandbox:latest` (the [砂場 workflow](.github/workflows/砂場.yml) pushes it from main), and says "砂場: … で、Word・PDF・Excel・PowerPoint を作れます" ("sandbox: Word, PDF, Excel and PowerPoint files can be made with …"). With an image without the label, like `--sandbox-image python:3.12-slim`, `make_document` isn't given. [起動.sh](起動.sh) rebuilds the image when `砂場/` changes (skipped without Docker). For elaborate documents with tables and charts, the model can also write python (python-docx, openpyxl, python-pptx, matplotlib) with `run`. If you built the image before, build it again (`起動.sh` rebuilds it automatically).
 
 If the model writes "報告.docx を作成しました" ("created 報告.docx") without using a tool, it is asked once more to make it with the tool, and if that still fails, "⚠ ファイルはできていません" ("⚠ the file was not created") is shown.
 
@@ -405,15 +437,19 @@ The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library, and estimates the amount (tokens) sent |
 | [ウェブ検索.suru](ウェブ検索.suru) | Searches with SearXNG or Ollama's web search API and makes instructions and sources for the model |
 | [ウェブ道具.suru](ウェブ道具.suru) | The tools with which the model searches the web on its own (`web_search` and `web_fetch`): reading pages, taking the text out of HTML, refusing local addresses |
-| [砂場.suru](砂場.suru) | Creates the sandbox (a Docker container) and carries out the model's tool calls |
+| [砂場.suru](砂場.suru) | Creates the sandbox (a Docker or Podman container) and carries out the model's tool calls |
 | [作業ファイル.suru](作業ファイル.suru) | Lists files in the sandbox's work folder, finds what was created during an answer, and makes them downloadable from the page |
 | [砂場/](砂場/) | The document-capable sandbox image `ohanashi-sandbox` (`Dockerfile`, `文書.py` turning Markdown into docx, PDF, xlsx and pptx, and `文書.css` for the PDF's look) |
 | [規則.suru](規則.suru) | Combines the rules attached to the conversation and the repository rule files in the work folder (`OHANASHI.md` and so on) into one instruction for the model |
 | [GitHub道具.suru](GitHub道具.suru) | The GitHub tools (reading repositories, trees, files and issues; writing issues and PRs) and permissions for the conversation's repositories |
 | [GitHub作業.suru](GitHub作業.suru) | Tools that clone into the sandbox's work folder and commit and push changes (git runs locally) |
 | [設定.suru](設定.suru) | Startup arguments and `OLLAMA_HOST`, `OLLAMA_API_KEY`, `SEARXNG_URL`, `GITHUB_TOKEN` |
+| [ブラウザ.suru](ブラウザ.suru) | Opens the page in the default browser after starting (`--open`) |
+| [インストーラ/ohanashi.iss](インストーラ/ohanashi.iss) | The Windows installer (Inno Setup), built by the Windows workflow |
+| [検索箱.suru](検索箱.suru) | Runs SearXNG in a container for web search, and stores the Ollama API key set in ⚙ |
+| [更新.suru](更新.suru) | The app version (`アプリ版`); checks GitHub Releases for a new version and reinstalls with the installer |
 | [起動.sh](起動.sh) | Builds and runs, and updates and restarts when asked from the page or when there are new commits |
-| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
+| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `準備.js` shows the setup checklist, `検索.js` stores the web search key, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | [pdf.js](https://github.com/mozilla/pdf.js) for extracting PDF text (`legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` and `cmaps/` of pdfjs-dist 4.10.38; Apache-2.0, [LICENSE](画面/外/pdfjs/LICENSE)) |
 
 Dependencies are [suru-lang/http](https://github.com/suru-lang/http) (HTTP, WebSocket, HTTP and HTTPS clients), [suru-lang/sqlite](https://github.com/suru-lang/sqlite), [suru-lang/github](https://github.com/suru-lang/github) (the GitHub API) and [suru-lang/ollama](https://github.com/suru-lang/ollama) (the Ollama API).
@@ -433,6 +469,8 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `PUT・DELETE /api/users/NUMBER` | Administrator only. Change the password `{"password":…}` (all of that person's logins end); delete the account (the first account can't be deleted; the conversation file is kept) |
 | `GET /api/github/repos` | Candidate repositories to add to conversations (those the token can use; only those within `--github-repos` if given) `{"repos":[…]}` |
 | `GET /api/info` | Where Ollama is and its version, and whether web search and the sandbox are available `{"ollama":…,"version":…,"web":bool,"sandbox":bool,"documents":bool (whether the sandbox can make documents),"github":bool,"githubRepos":[…],"githubUser":…}` |
+| `GET/POST /api/update` | New versions (first account only, with `--update-from-releases`). GET gives `{"current":…,"latest":…,"available":bool}` (`"error"` if it couldn't check); POST downloads the new installer, starts it silently and ends the app `{"updating":version}` |
+| `GET/PUT /api/search-key` | The Ollama web search key set in ⚙ (first account only). `PUT {"key":…}` stores it (`""` deletes it). Answers `{"set":bool,"source":"searxng"\|"env"\|"saved"\|""}`, never the key |
 | `GET /api/status` | Whether Ollama answers, and the models loaded in memory now (Ollama's `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":bytes,"vram":bytes on the GPU,"expires":…}, …]}` or `{"ok":false,"error":…}` (always 200). The page asks it while waiting for an answer |
 | `GET /api/models` | Names of installed models, the model notebook and recommendations `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":bytes,"family":…,"params":billions,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…} or null,"notes":…,"researcher":…,"researched":time,"failed":bool,"manual":bool},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
 | `PUT /api/models` | Edit the model notebook by hand `{"name":…,"summary":…,"scores":{…},"notes":…}` (with `"manual":false`, stop hand-editing and re-research next time) |
@@ -526,6 +564,21 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 5. **Traces are saved with the answer.** When the page receives `tool`, it adds the written files and command output to the answer as Markdown code blocks (in `~~~~`) and saves the whole thing. With the next question, the model also sees what ran before. The intermediate `tool` messages themselves aren't saved.
 6. **Commands run with 「プロセス」.** It uses `命令出力取得する`, `命令変換する` and `命令実行する` of the standard 「プロセス」, and the output includes standard error (`(命令) 2>&1`). Before, 「プロセス」 and 「ファイル」 (loaded by the http library) declared C's `fread` with different types and couldn't be loaded together, so commands ran with `system` and a temporary file in `/tmp`. Suru 0.7.0 fixed that (suru-lang/suru#120), so it now uses 「プロセス」. Output is read through popen, so no temporary file is needed, and two requests can no longer use a temporary file of the same name at the same time.
 7. **The network is chosen per conversation.** If the conversation's `network` is true, the container is made with `bridge`; if false, with the value of `--sandbox-network` (default `none`). Even if the container is running, it is remade if the network seen by `docker inspect` differs. When the conversation table has no `網` column (made by an earlier version), it is added with `ALTER TABLE` at startup.
+
+### Docker and Podman
+
+1. **Podman works the same as Docker.** Podman is free for any company and needs no daemon, and on Windows it runs on WSL2 (Hyper-V on PCs where WSL is blocked). Its CLI takes the same options (`run -d --network --memory -v`, `exec -i`, `inspect -f`, `rm -f`), so only the command name changes. The version is read with `docker version --format {{.Server.Version}}` or `podman info --format {{.Version.Version}}`.
+2. **It is chosen at startup.** `--container-engine` if given. Otherwise `docker` if it answers, then `podman` (on Windows also `%ProgramFiles%\RedHat\Podman\podman.exe`, for before it is on PATH). If Podman doesn't answer on Windows or macOS, `podman machine start` is run (`podman machine init` first if there is no machine).
+3. **The engine runs without a shell, from a list of arguments.** Each argument is quoted for the OS's shell (`'…'` for sh, `"…"` for cmd.exe only when needed), so the same code works on Windows. Commands, paths and titles written by the model aren't put on the command line; they go through standard input (`c=$(cat); exec sh -c "$c"` inside the container), because cmd.exe expands `%…%` even inside quotes. The work folder is made in the app and mounted by its absolute path (`C:\Users\…\作業\1:/work` on Windows).
+4. **The document image is published.** The 砂場 workflow pushes the image to `ghcr.io/suru-lang/ohanashi-sandbox` on main (`:latest` and the tree hash of `砂場/`), so users don't need to build 1GB locally. The engine pulls it on first use, and the page says so first.
+
+### SearXNG in a container
+
+1. **Search works without setup.** Windows users can't easily set environment variables or write SearXNG's settings, so when nothing is set up and a container engine is available, the app runs SearXNG itself. It uses the same engine as the sandbox (see "Docker and Podman").
+2. **The app doesn't wait for it.** The URL is decided at startup and the container is made in a background thread (pulling about 200MB the first time). Until SearXNG answers, a search fails with a notice and the model answers without it.
+3. **Settings are written by the app.** `settings.yml` with `use_default_settings: true`, a random `secret_key`, `limiter: false` and the `json` format, in the `searxng` folder next to the database (the image's defaults refuse JSON with 403). An existing file isn't overwritten.
+4. **Only this machine can reach it, over IPv4.** The port is published as `127.0.0.1:8888:8080`, and `GRANIAN_HOST=0.0.0.0` is set because the image listens on `::`, which fails where IPv6 is off (seen on WSL and some containers).
+5. **The key in ⚙ is like the GitHub token.** It is kept in the first account's database (table `値`), read per request only when neither SearXNG nor `OLLAMA_API_KEY` is set, and `/api/search-key` answers only whether it is set.
 
 ### 起動.sh
 
@@ -623,7 +676,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 
 ### Files in the work folder
 
-1. **The local sh does the counting.** `find` and `stat` (macOS's `stat -f` if there is no GNU `stat -c`) read the paths, sizes and modification times of files in the work folder. The list can be shown without a container (even after the conversation is deleted). `.git` and `.文書`, the draft folder of `make_document`, aren't included. Folders with `.git` (made by `github_clone`) have many files, so only the folder name is shown. Up to 500.
+1. **The app does the counting.** It walks the work folder with 「ファイル」 (`opendir` and `stat`, no sh or `find`, so it works on Windows too) and reads the paths, sizes and modification times of files. Symbolic links (whose real path differs) are skipped, because a link made in the container could point at other local files. The list can be shown without a container (even after the conversation is deleted). `.git` and `.文書`, the draft folder of `make_document`, aren't included. Folders with `.git` (made by `github_clone`) have many files, so only the folder name is shown. Up to 500.
 2. **New files are found by comparing the lists before and after the answer.** In answers that use the sandbox, the list is read before starting and again at the end, and files that are new or changed in size or time are sent to the page as `{"files":…}`. They are found the same way whether made with `run`, `write_file` or `make_document`.
 3. **Links are saved with the answer and not sent to the model.** When the page receives `files`, it adds lines "📄 [name](path)(size)" to the end of the answer and saves them. As with tool traces, lines starting with "📄 " are removed when sending to the model next.
 4. **Serving uses suru-lang/http's `前置付配信する`.** Only the inside of that conversation's work folder is served. "..", ".", "\", `%00` and symbolic links pointing outside the folder are 403, and names starting with "." are 404.
@@ -634,7 +687,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 1. **Documents are made in the sandbox.** The server has no pandoc or the like; it writes the Markdown to `/work/.文書/元.md` in the container and converts it with `/opt/ohanashi/文書.py` in the container. It keeps the local machine clean and doesn't run what the model wrote locally.
 2. **One tool; the model only writes Markdown.** `make_document` (`format`: `pdf`, `docx`, `xlsx` or `pptx`, `path`, `markdown`, `title`). Even a small model can make documents without writing python-docx code. If `path` is omitted, it is `出力/title.extension`. Paths outside `/work` and names starting with "." are refused. The result is "📄 出力/報告.pdf を作りました(3 ページ・48KB)" ("made 出力/報告.pdf (3 pages, 48KB)").
 3. **docx uses pandoc's defaults; PDF is pandoc → HTML → WeasyPrint.** Japanese fonts and CSS ([砂場/文書.css](砂場/文書.css): A4, table borders, page numbers) can be used. LaTeX and LibreOffice are large, so they aren't installed.
-4. **Whether an image can make documents is seen from the image's label.** `砂場/Dockerfile` has `LABEL ohanashi.documents="1"`, checked at startup with `docker image inspect`. With the label, `make_document` is passed, and the guide says "use make_document when asked for Word or PDF". Without `--sandbox-image`, `ohanashi-sandbox` is used if it exists.
+4. **Whether an image can make documents is seen from the image's label.** `砂場/Dockerfile` has `LABEL ohanashi.documents="1"`, checked at startup with `docker image inspect`. With the label, `make_document` is passed, and the guide says "use make_document when asked for Word or PDF". Without `--sandbox-image`, `ohanashi-sandbox` is used if it exists, otherwise the published image, which counts as able to make documents even before it is pulled.
 5. **Versions are pinned.** The base image is `python:3.12-slim-bookworm`, and the versions of pip packages (WeasyPrint 62.3 with the matching pydyf 0.11.0 and so on) are written. pandoc and fonts are Debian bookworm's.
 6. **If the model only writes that it made a file, it is asked again once.** If the answer contains "作成しました", "作りました" ("made"), "ダウンロード" ("download") and the like along with names like `.docx` or `.pdf`, but no file appeared in the work folder within that answer, it is asked to make it with the tool, as with GitHub pushes and PRs. If it still doesn't, "⚠ ファイルはできていません" ("no file was made") is shown. Files made in earlier answers (names in "📄 " lines) aren't warned about when written again.
 7. **Made files aren't attachments.** Being in the work folder is enough, so they aren't added to the conversation's attachments (images and PDFs given to the model to read). To have the model read one, download it and attach it with 📎.
@@ -745,6 +798,14 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 3. **Voice is only written into the input, not sent.** So that mishearings can be fixed before sending.
 4. **Reading aloud is passed in short pieces.** Some browsers stop partway through a long text, so it's grouped at sentence breaks into pieces of up to 200 characters, read in order.
 
+### Updating from Releases
+
+1. **Windows installs update from ⚙.** People who used the installer have neither `git` nor `起動.sh`, so the app checks GitHub Releases' `releases/latest` and shows a new version in ⚙. Running with `起動.sh` works as before.
+2. **Releases are made from tags.** Pushing a tag starting with `v` (like `v0.2.0`) makes the Windows workflow create a GitHub Release with the zip and `ohanashi-setup-0.2.0.exe`. It stops if `アプリ版` in `更新.suru` or `版` in `組.suru` doesn't match the tag, so bump both before tagging.
+3. **The installer does the reinstall.** A running exe can't overwrite itself, so the app downloads the installer to `%TEMP%` (with Windows' `curl.exe`), starts it without waiting with `/VERYSILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /relaunch=1`, and ends itself 2 seconds later. The installer closes the app before installing and, with `/relaunch=1`, starts it again with the shortcut's arguments (without `--open`). Ollama and Podman are already installed, so nothing else is downloaded.
+4. **Versions are compared as numbers.** After dropping `v` and anything from `-`, they're split at `.` and compared as numbers from the front (`0.10.0` is newer than `0.9.3`).
+5. **Admin only.** Like `/api/restart`, `/api/update` is for the first account only. It's checked when the page starts and once a day, well under GitHub's API limit (60 an hour).
+
 ## Future candidates
 
 - Put the page's files into the executable so it can start from any folder
@@ -762,6 +823,14 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 - MCP: run stdio servers in the sandbox, confirm before using tools that change things, use the servers' resources and prompts too
 - Voice: turn voice into text with a local speech model (whisper) so it never leaves the machine; choose the reading voice and speed
 - Login: skip the password with the Tailscale Serve identity (`Tailscale-User-Login`), more than one administrator, per-person GitHub tokens
+
+## Code signing policy
+
+The Windows release files (`ohanashi-ollama.exe` and `ohanashi-setup-<version>.exe`) are going to be signed. Free code signing is provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org) (we have applied; until it is approved, releases are unsigned).
+
+- **What is signed:** only files built from this repository by the [Windows workflow](.github/workflows/Windows.yml) on GitHub-hosted runners, from a `v*` tag. Nothing built on a personal computer is signed. The installer downloads Ollama and Podman from their official sites; those are signed by their own publishers, not by us.
+- **Roles:** committers and reviewers are the members of the [suru-lang](https://github.com/suru-lang) organization; every change goes through a pull request. Each signing request is approved by the maintainer, [sugarsweetrobotics](https://github.com/sugarsweetrobotics).
+- **Privacy:** this program doesn't send information to other networked systems unless the user sets it up or asks for it. It talks to the user's own Ollama; to web search (the user's SearXNG, or Ollama's web search API with the user's key) only when the user turns web search on or the model researches its catalog; to GitHub only with the user's token or, for installed copies, to check `api.github.com` for a new release; and to the container engine on the same computer. Conversations stay in the local database.
 
 ## License
 

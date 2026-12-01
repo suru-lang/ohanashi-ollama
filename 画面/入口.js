@@ -45,11 +45,26 @@ $("入口形").addEventListener("submit", async (e) => {
   }
 });
 
+// 起動したアプリがブラウザを開くときは、「#setup=鍵」を付けてくる。鍵を欄に入れ、URL からは消す
+// (「#」の後ろはサーバーに送られない。履歴やブックマークにも残さない)
+function 鍵を受け取る() {
+  const m = /^#setup=([0-9a-f]+)$/.exec(location.hash);
+  if (!m) return "";
+  history.replaceState(null, "", location.pathname + location.search);
+  return m[1];
+}
+
 (async () => {
+  const 渡された鍵 = 鍵を受け取る();
   try {
     const a = await (await fetch("api/auth")).json();
     if (a.user) { location.replace("./" + location.hash); return; }
     if (a.setup) 初回にする();
   } catch { /* つながらなくても、ログインの形は出しておく */ }
-  (初回 ? $("鍵") : $("名前")).focus();
+  if (初回 && 渡された鍵) {
+    $("鍵").value = 渡された鍵;
+    $("鍵欄").hidden = true;
+    $("初回案内").textContent = "まだアカウントがありません。はじめのアカウントは管理する人になり、今までの会話と決まりを引き継ぎます。名前と合言葉を決めてください。";
+  }
+  (初回 && !渡された鍵 ? $("鍵") : $("名前")).focus();
 })();
