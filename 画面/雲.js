@@ -74,6 +74,63 @@ async function 雲欄表示() {
   } catch (e) { 雲様子(`読めませんでした(${e.message})`); return; }
   $("雲追加").hidden = !雲管理;
   雲一覧表示();
+  節約表示();
+}
+
+// 節約(見積もり): 作業役・確認役・安いモデルへの切り替えが受け持ったトークンを、会話の ☁ モデルで払った場合との差
+const 節約役名 = { worker: "作業役", reviewer: "確認役", fallback: "安いモデルへの切り替え" };
+
+async function 節約表示() {
+  let j;
+  try { j = await 雲要求("savings"); } catch { $("節約欄").hidden = true; return; }
+  const 月 = j.month || {};
+  const 日群 = j.days || [];
+  $("節約欄").hidden = !(月.would > 0 || 日群.length);
+  if ($("節約欄").hidden) return;
+  const 要約 = $("節約要約");
+  要約.replaceChildren(
+    "今月の節約(見積もり) ",
+    Object.assign(document.createElement("span"), { className: "節約額", textContent: ドル(月.saved || 0) }),
+    `(受け持たせた分は ☁ なら ${ドル(月.would || 0)} → 実際 ${ドル(月.actual || 0)}${月.would > 0 ? `・${Math.round(100 * (月.saved || 0) / 月.would)}% 減` : ""})`);
+  $("節約内訳").textContent = (j.roles || [])
+    .map((r) => `${節約役名[r.key] || r.key} ${ドル(r.saved)}(${r.tokens.toLocaleString()} トークン)`).join("・");
+  節約図を描く(日群);
+}
+
+function 節約図を描く(日群) {
+  const 図 = $("節約図");
+  const ns = "http://www.w3.org/2000/svg";
+  const 表 = new Map(日群.map((d) => [d.key, d]));
+  const 日 = [];
+  for (let i = 29; i >= 0; i--) {
+    const t = new Date(Date.now() - i * 86400000);
+    const 鍵 = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    日.push(表.get(鍵) || { key: 鍵, saved: 0, actual: 0, would: 0 });
+  }
+  const 最大 = Math.max(...日.map((d) => Math.max(0, d.saved) + d.actual), 1e-9);
+  const 幅 = 300 / 日.length, 高 = 76;
+  図.replaceChildren();
+  const 線 = document.createElementNS(ns, "line");
+  Object.entries({ x1: 0, x2: 300, y1: 高 + 0.5, y2: 高 + 0.5, class: "軸" }).forEach(([k, v]) => 線.setAttribute(k, v));
+  図.append(線);
+  日.forEach((d, i) => {
+    const 節 = Math.max(0, d.saved) / 最大 * 高, 実 = d.actual / 最大 * 高;
+    const 組 = document.createElementNS(ns, "g");
+    const 題 = document.createElementNS(ns, "title");
+    題.textContent = `${d.key}: 節約 ${ドル(Math.max(0, d.saved))}・実際 ${ドル(d.actual)}`;
+    組.append(題);
+    for (const [y, h, c] of [[高 - 実, 実, "実"], [高 - 実 - 節, 節, "節"]]) {
+      if (h <= 0) continue;
+      const 棒 = document.createElementNS(ns, "rect");
+      Object.entries({ x: i * 幅 + 1, y, width: 幅 - 2, height: h, class: c }).forEach(([k, v]) => 棒.setAttribute(k, v));
+      組.append(棒);
+    }
+    // 空の日にも説明が出るよう、透明の棒を敷く
+    const 敷 = document.createElementNS(ns, "rect");
+    Object.entries({ x: i * 幅, y: 0, width: 幅, height: 高, fill: "transparent" }).forEach(([k, v]) => 敷.setAttribute(k, v));
+    組.prepend(敷);
+    図.append(組);
+  });
 }
 
 function 雲一覧表示() {

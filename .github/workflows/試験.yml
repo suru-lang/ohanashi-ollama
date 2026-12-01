@@ -633,6 +633,24 @@ jobs:
           curl -s -X PUT -d '{"worker":""}' $B/api/conversations/1/worker | grep -Fx '{"worker":""}'
           curl -s -X POST -d '{"role":"user","content":"任せて"}' $B/api/conversations/1/messages > /dev/null
           curl -s -X POST -d '{"conversation":1,"code":true}' $B/api/chat | grep -c delegate_task | grep -x 0
+          # 節約: ☁ の計画役(偽の OpenAI)が作業役に任せると、作業役と確認役のトークンを ☁ の値段で見積もり、差を節約として記録する
+          curl -s $B/api/savings | grep -Fx '{"month":{"would":0,"actual":0,"saved":0,"tokens":0},"roles":[],"days":[]}'
+          (./出力/偽OpenAI 11447 > 出力/偽OpenAI3.log 2>&1 & echo $! > 出力/偽OpenAI3.pid)
+          for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:11447/v1/models && break; sleep 0.2; done
+          curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1","token":"雲鍵","models":["gpt-偽"],"prices":{"input":3,"output":15}}' | grep -F '"prices":{"input":3,"output":15}'
+          curl -s -X POST -d '{"model":"☁偽/gpt-偽"}' $B/api/conversations | grep -F '"id":2'
+          curl -s -X PUT -d '{"workers":["偽-大"],"reviewers":["偽"]}' $B/api/conversations/2/roles | grep -Fx '{"workers":["偽-大"],"reviewers":["偽"],"fallbacks":[]}'
+          curl -s -X POST -d '{"role":"user","content":"任せて"}' $B/api/conversations/2/messages > /dev/null
+          curl -s -X POST -d '{"conversation":2,"code":true}' $B/api/chat | tee 出力/節約答え
+          grep -F '完了条件が通りました・確認役 ✅・☁ 約 $' 出力/節約答え
+          curl -s $B/api/savings | tee 出力/節約
+          grep -F '"actual":0,' 出力/節約
+          ! grep -F '"saved":0,' 出力/節約
+          grep -F '{"key":"reviewer",' 出力/節約
+          grep -F '{"key":"worker",' 出力/節約
+          grep -F "{\"key\":\"$(date +%F)\"," 出力/節約
+          curl -s -X DELETE $B/api/conversations/2 | grep -F '{"deleted":true}'
+          kill $(cat 出力/偽OpenAI3.pid)
           # 会話を消すとコンテナも消える
           curl -s -X DELETE $B/api/conversations/1 | grep -F '{"deleted":true}'
           ! docker ps -a --format '{{.Names}}' | grep -x ohanashi-8092-1
