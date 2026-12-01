@@ -463,7 +463,7 @@ function 表示し直す() {
   下へ();
   本文に印付け();
   文脈読込();
-  作業役読込();
+  役割読込();
 }
 
 function 下へ() { 会話欄.scrollTop = 会話欄.scrollHeight; }
@@ -915,29 +915,49 @@ function 文脈選択表示() {
     + (最大 ? `このモデルの上限は ${文脈.数表示(最大)} です。` : "");
 }
 
-// --- 作業役 ---
-// 会話のモデル(計画役)が delegate_task で小さな作業を任せるモデル。会話ごとに /api/conversations/番号/worker にしまう(「」なら任せない)
+// --- 役割 ---
+// 会話の役割表(作業役・確認役・計画役の代わり)。どれもモデルの候補の並びで、上から順に ☁ の上限の内の最初のモデルを使う。
+// 会話ごとに /api/conversations/番号/roles にしまう
 
-async function 作業役読込() {
+let 役割 = { workers: [], reviewers: [], fallbacks: [] };
+
+async function 役割読込() {
   const 番号 = 今 && 今.id;
-  $("作業役行").hidden = !番号;
+  $("役割欄").hidden = !番号;
   if (!番号) return;
-  let 名 = "";
-  try { 名 = (await API(`conversations/${番号}/worker`)).worker || ""; } catch { /* 出さない */ }
-  if ((今 && 今.id) !== 番号) return; // 読んでいる間にほかの会話を開いた
-  const 欄 = $("作業役");
-  const 名群 = [...モデル群];
-  if (名 && !名群.includes(名)) 名群.unshift(名);
-  欄.replaceChildren(Object.assign(document.createElement("option"), { value: "", textContent: "なし(任せない)" }),
-    ...名群.map((m) => Object.assign(document.createElement("option"), { value: m, textContent: モデル群.includes(m) ? m : `${m}(ありません)` })));
-  欄.value = 名;
+  let j = null;
+  try { j = await API(`conversations/${番号}/roles`); } catch { /* 出さない */ }
+  if ((今 && 今.id) !== 番号 || !j) return; // 読んでいる間にほかの会話を開いた
+  役割 = j;
+  役割表示();
 }
 
-$("作業役").addEventListener("change", async () => {
+function 役割表示() {
+  for (const 行 of document.querySelectorAll(".役割行")) {
+    const 役 = 行.dataset.役;
+    const 群 = 役割[役] || [];
+    const 欄 = 行.querySelector(".役群");
+    const 札群 = 群.map((名, i) => {
+      const 札 = Object.assign(document.createElement("span"), { className: "役札", textContent: `${i + 1}. ${名}${モデル群.includes(名) ? "" : "(ありません)"}` });
+      const 消 = Object.assign(document.createElement("button"), { type: "button", className: "小", textContent: "✕", title: `${名} を外す` });
+      消.addEventListener("click", () => 役割保存(役, 群.filter((x) => x !== 名)));
+      札.append(消);
+      return 札;
+    });
+    const 選 = Object.assign(document.createElement("select"), { "aria-label": `${行.querySelector(".役名").textContent}に足す` });
+    選.append(Object.assign(document.createElement("option"), { value: "", textContent: 群.length ? "+ 次の候補" : "+ 足す" }),
+      ...モデル群.filter((m) => !群.includes(m)).map((m) => Object.assign(document.createElement("option"), { value: m, textContent: m })));
+    選.addEventListener("change", () => { if (選.value) 役割保存(役, [...群, 選.value]); });
+    欄.replaceChildren(...札群, 選);
+  }
+}
+
+async function 役割保存(役, 群) {
   if (!今) return;
-  try { await API(`conversations/${今.id}/worker`, "PUT", { worker: $("作業役").value }); }
-  catch (e) { 知らせる(`作業役を保存できませんでした(${e.message})`); }
-});
+  try { 役割 = await API(`conversations/${今.id}/roles`, "PUT", { [役]: 群 }); }
+  catch (e) { 知らせる(`役割を保存できませんでした(${e.message})`); }
+  役割表示();
+}
 
 // 答え(途中経過を除く)を会話のメモの終わりに足して保存し、⚙ を開いて見せる
 async function メモに足す(el) {

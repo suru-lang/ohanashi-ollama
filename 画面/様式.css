@@ -418,3 +418,12 @@ body.入口面 { display: block; overflow: auto; }
 #設定欄 .雲追加 input { flex: 1; min-width: 8em; }
 #雲知らせ { padding: 2px 16px 6px; background: var(--面); color: var(--差); text-align: center; }
 #雲知らせ[hidden] { display: none; }
+
+/* ⚙ の役割(作業役・確認役・計画役の代わり)の候補の並び */
+#役割欄 { display: flex; flex-direction: column; gap: 0.3rem; }
+.役割行 { align-items: center; flex-wrap: wrap; }
+.役名 { min-width: 9em; }
+.役群 { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.役札 { display: inline-flex; align-items: center; gap: 0.2rem; padding: 0.1rem 0.2rem 0.1rem 0.5rem; border: 1px solid var(--線, #ccc); border-radius: 999px; font-size: 0.9em; }
+.役群 select { width: auto; min-width: 8em; }
+.役札 button { padding: 0 0.4rem; min-height: 0; line-height: 1.4; }
