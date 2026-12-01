@@ -82,7 +82,6 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--web-search URL` | The web search API | `https://ollama.com/api/web_search` |
 | `--control FOLDER` | The folder for talking with 起動.sh (起動.sh adds it) | None (can't restart from the page) |
 | `--revision VERSION` | The version shown on the page (起動.sh adds the commit) | None |
-| `--github-repos LIST` | Restricts the GitHub repositories that can be added to conversations (`owner/NAME` or `owner/*`, separated by 「,」) | None (any repository the token can use) |
 | `--github-token TOKEN` | A GitHub token (personal access token) | The environment variable `GITHUB_TOKEN`, or else no token (public repositories only, up to 60 times an hour) |
 | `--github-api URL` | The base of the GitHub API (`https://HOST/api/v3` for GitHub Enterprise) | `https://api.github.com` |
 | `--github-git URL` | The prefix of URLs for clone and push (uses `URL/owner/NAME.git`) | Decided from the API base (`https://github.com` and so on) |
@@ -374,7 +373,7 @@ GITHUB_TOKEN=github_pat_… kumu 実行
 
 On startup it says "GitHub: 名前 としてつながりました。" ("GitHub: connected as NAME") (or, if the token is wrong, "注意: GitHub の鍵を確かめられませんでした(…)", "note: couldn't verify the GitHub token"). While running, add and remove repositories per conversation under "GitHub のリポジトリ" (GitHub repositories) in the page's ⚙ settings, choosing "読むだけ" (read only) or "読み書き" (read-write) for each. When adding, repositories the token can use are offered as candidates (writing `owner/NAME` adds one not among them).
 
-To restrict which repositories can be added, start with something like `--github-repos suru-lang/suru,suru-lang/*` (even without a token, public repositories listed there can be read). Sending with "🐙 GitHub" next to the input turned on gives the model four tools.
+Any repository can be added (whether it can be used depends on the token's permissions; without a token, public repositories can be read). Sending with "🐙 GitHub" next to the input turned on gives the model four tools.
 
 - `github_repo`: the repository's settings (default branch, description, topics, labels)
 - `github_tree`: the list of files (filterable by branch and folder; up to 400)
@@ -505,7 +504,7 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `PUT /api/auth/password` | Change your own password `{"current":…,"password":…}` (logins on other machines end) |
 | `GET・POST /api/users` | Administrator only. The list of accounts `[{"id":…,"name":…,"admin":bool,"created":…}, …]`; create an account `{"name":…,"password":…}` |
 | `PUT・DELETE /api/users/NUMBER` | Administrator only. Change the password `{"password":…}` (all of that person's logins end); delete the account (the first account can't be deleted; the conversation file is kept) |
-| `GET /api/github/repos` | Candidate repositories to add to conversations (those the token can use; only those within `--github-repos` if given) `{"repos":[…]}` |
+| `GET /api/github/repos` | Candidate repositories to add to conversations (those the token can use) `{"repos":[…]}` |
 | `GET /api/info` | Where Ollama is and its version, and whether web search and the sandbox are available `{"ollama":…,"version":…,"web":bool,"sandbox":bool,"documents":bool (whether the sandbox can make documents),"github":bool,"githubRepos":[…],"githubUser":…}` |
 | `GET/POST /api/update` | New versions (first account only, with `--update-from-releases`). GET gives `{"current":…,"latest":…,"available":bool}` (`"error"` if it couldn't check); POST downloads the new installer, starts it silently and ends the app `{"updating":version}` |
 | `GET/PUT /api/search-key` | The Ollama web search key set in ⚙ (first account only). `PUT {"key":…}` stores it (`""` deletes it). Answers `{"set":bool,"source":"searxng"\|"env"\|"saved"\|""}`, never the key |
@@ -636,7 +635,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 ### GitHub
 
 1. **The API is in suru-lang/github.** The parts that use GitHub's API were split out into [suru-lang/github](https://github.com/suru-lang/github) so other apps can use them. This app keeps only the model's tools and the permissions for the conversation's repositories.
-2. **Repositories are narrowed by the token and the conversation.** Which repositories can be reached is first decided by the token's permissions (with a fine-grained token, only the chosen repositories). On top of that, the ones each conversation uses are added on the page while it runs. With only a list decided at startup, you'd have to restart every time. To narrow further, add `--github-repos`. The server removes those not matching `--github-repos` when saving a conversation, and also refuses, returning the reason to the model, when a tool targets a repository not in the conversation. English letters are case-insensitive.
+2. **Repositories are narrowed by the token and the conversation.** Which repositories can be reached is first decided by the token's permissions (with a fine-grained token, only the chosen repositories). On top of that, the ones each conversation uses are added on the page while it runs. With only a list decided at startup, you'd have to restart every time (see "Adding any repository"). The server refuses, returning the reason to the model, when a tool targets a repository not in the conversation. English letters are case-insensitive.
 3. **Read and Write per conversation and per repository.** Like Claude, you choose "read only" or "read and write" when adding a repository to a conversation. It is stored in the conversation table's `倉` column as JSON `[{"repo":…,"write":boolean}]` (added to earlier tables with `ALTER TABLE` at startup).
 4. **Reading is done without asking.** Read tools run without confirmation on the page.
 5. **Contents aren't saved.** Files and issues read are long, and the repository changes later, so they are only passed to the model. The page shows only one line about what was read, and that is saved with the answer.
@@ -891,6 +890,13 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 2. **Only when there is a ☁ model to compare with.** If the conversation's model is an Ollama model, nothing is recorded, because nothing would have been paid.
 3. **It is an estimate.** A different model would have used a different number of tokens, so the same tokens are priced twice. The page says so.
 4. **Records go in each user's database** (table `節約`), next to the conversations, so each person sees only their own savings. They are summed for the month (by the machine's local time) and for each of the past 30 days.
+
+### Adding any repository
+
+1. **No list at startup.** `--github-repos`, which limited the repositories that could be added to conversations, was removed. Any `owner/NAME` can be added under ⚙ on the page while it runs. What can actually be read or written is decided by the token's permissions (with a fine-grained token, only the chosen repositories).
+2. **Old startup commands still work.** If `--github-repos` is given, it is skipped together with its value, so shortcuts and scripts that had it keep starting.
+3. **GitHub is always on.** Without a token, public repositories can be read (up to 60 times an hour), so 🐙 is usable even when neither a token nor a list is given.
+4. **Read and Write stay per conversation.** As before, each repository is added as "読むだけ" (read only) or "読み書き" (read-write). Read-write repositories are written without asking; read-only ones are never written.
 
 ## Future candidates
 

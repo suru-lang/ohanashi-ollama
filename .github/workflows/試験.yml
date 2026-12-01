@@ -455,21 +455,21 @@ jobs:
         run: |
           ./出力/偽Ollama 11436 > 出力/偽Ollama5.log 2>&1 &
           F=$!
-          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11436 --db 出力/GitHub.db --port 8093 --github-api http://127.0.0.1:11436 --github-repos o/r,p/* > 出力/アプリ5.log 2>&1 &
+          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11436 --db 出力/GitHub.db --port 8093 --github-api http://127.0.0.1:11436 > 出力/アプリ5.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8093/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8093 出力/アプリ5.log
           # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
           curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           B=http://127.0.0.1:8093
-          grep -F 'GitHub: 試し としてつながりました。会話に足せるリポジトリ: o/r,p/*' 出力/アプリ5.log
-          # 足すときの候補は、鍵で使えるリポジトリのうち --github-repos に入るもの
-          curl -s $B/api/github/repos | grep -xF '{"repos":["o/r","p/Tools"]}'
+          grep -F 'GitHub: 試し としてつながりました。リポジトリは ⚙ の設定で会話ごとに足します。' 出力/アプリ5.log
+          # 足すときの候補は、鍵で使えるリポジトリ
+          curl -s $B/api/github/repos | grep -xF '{"repos":["o/r","x/y","p/Tools"]}'
           if grep -F '試し鍵' 出力/アプリ5.log; then exit 1; fi
-          curl -s $B/api/info | grep -F '"github":true,"githubRepos":["o/r","p/*"],"githubUser":"試し"'
+          curl -s $B/api/info | grep -F '"github":true,"githubUser":"試し"'
           curl -s -X POST -d '{"model":"偽"}' $B/api/conversations | grep -F '"repos":[]'
-          # 許していないリポジトリ(x/y)は残らない。大文字小文字は書いたまま
-          curl -s -X PUT -d '{"repos":[{"repo":"o/r"},{"repo":"x/y","write":true},{"repo":"p/Tools","write":true}]}' $B/api/conversations/1 | grep -F '"repos":[{"repo":"o/r","write":false},{"repo":"p/Tools","write":true}]'
+          # どのリポジトリでも足せる(形の違う bad は残らない)。大文字小文字は書いたまま
+          curl -s -X PUT -d '{"repos":[{"repo":"o/r"},{"repo":"x/y","write":true},{"repo":"bad"},{"repo":"p/Tools","write":true}]}' $B/api/conversations/1 | grep -F '"repos":[{"repo":"o/r","write":false},{"repo":"x/y","write":true},{"repo":"p/Tools","write":true}]'
           curl -s -X POST -d '{"role":"user","content":"GitHub の README を読んで"}' $B/api/conversations/1/messages > /dev/null
           curl -s -X POST -d '{"conversation":1,"github":true}' $B/api/chat | tee 出力/GitHub答え
           grep -F '{"running":"🐙 o/r の README.md を読んでいます"}' 出力/GitHub答え
@@ -483,21 +483,21 @@ jobs:
           curl -s -X POST -d '{"role":"user","content":"GitHub"}' $B/api/conversations/2/messages > /dev/null
           curl -s -X POST -d '{"conversation":2,"github":true}' $B/api/chat | grep -F '{"notice":"この会話には GitHub のリポジトリがありません。⚙ の設定で足してください"}'
           kill $A
-          # --github-repos がなくても、鍵があれば使える。会話には、どのリポジトリでも足せる
-          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11436 --db 出力/GitHub2.db --port 8101 --github-api http://127.0.0.1:11436 > 出力/アプリ9.log 2>&1 &
+          # 前の起動の仕方(--github-repos)でも動く。付けても読み飛ばし、どのリポジトリでも足せる
+          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11436 --db 出力/GitHub2.db --port 8101 --github-api http://127.0.0.1:11436 --github-repos o/r > 出力/アプリ9.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8101/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8101 出力/アプリ9.log
           # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
           curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
-          grep -F 'GitHub: 試し としてつながりました。会話に足せるリポジトリ: 鍵で使えるものはどれでも' 出力/アプリ9.log
-          curl -s http://127.0.0.1:8101/api/info | grep -F '"github":true,"githubRepos":[],"githubUser":"試し"'
+          grep -F 'GitHub: 試し としてつながりました。リポジトリは ⚙ の設定で会話ごとに足します。' 出力/アプリ9.log
+          curl -s http://127.0.0.1:8101/api/info | grep -F '"github":true,"githubUser":"試し"'
           curl -s http://127.0.0.1:8101/api/github/repos | grep -xF '{"repos":["o/r","x/y","p/Tools"]}'
           curl -s -X POST -d '{"model":"偽"}' http://127.0.0.1:8101/api/conversations > /dev/null
           curl -s -X PUT -d '{"repos":[{"repo":"x/y","write":true},{"repo":"bad"}]}' http://127.0.0.1:8101/api/conversations/1 | grep -F '"repos":[{"repo":"x/y","write":true}]'
           kill $A
           # 鍵が違えば、起動のときに知らせる(鍵は出さない)
-          GITHUB_TOKEN=違う鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11436 --db 出力/GitHub.db --port 8098 --github-api http://127.0.0.1:11436 --github-repos o/r > 出力/アプリ6.log 2>&1 &
+          GITHUB_TOKEN=違う鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11436 --db 出力/GitHub.db --port 8098 --github-api http://127.0.0.1:11436 > 出力/アプリ6.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8098/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8098 出力/アプリ6.log
@@ -505,13 +505,26 @@ jobs:
           curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           grep -F '注意: GitHub の鍵を確かめられませんでした(GitHub の鍵が違うか、期限が切れています(401): Bad credentials)。' 出力/アプリ6.log
           if grep -F '違う鍵' 出力/アプリ6.log; then exit 1; fi
-          curl -s http://127.0.0.1:8098/api/info | grep -F '"github":true,"githubRepos":["o/r"],"githubUser":""'
+          curl -s http://127.0.0.1:8098/api/info | grep -F '"github":true,"githubUser":""'
+          kill $A
+          # 鍵がなくても、公開のリポジトリを読むのに使える。会話には、どのリポジトリでも足せる
+          env -u GITHUB_TOKEN ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11436 --db 出力/GitHub3.db --port 8102 --github-api http://127.0.0.1:11436 > 出力/アプリ10.log 2>&1 &
+          A=$!
+          for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8102/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8102 出力/アプリ10.log
+          # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
+          curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
+          grep -F 'GitHub: 鍵がないので、公開のリポジトリを読むだけです(GITHUB_TOKEN か --github-token)。リポジトリは ⚙ の設定で会話ごとに足します。' 出力/アプリ10.log
+          curl -s http://127.0.0.1:8102/api/info | grep -F '"github":true,"githubUser":""'
+          curl -s http://127.0.0.1:8102/api/github/repos | grep -xF '{"repos":[]}'
+          curl -s -X POST -d '{"model":"偽"}' http://127.0.0.1:8102/api/conversations > /dev/null
+          curl -s -X PUT -d '{"repos":[{"repo":"any/repo"}]}' http://127.0.0.1:8102/api/conversations/1 | grep -F '"repos":[{"repo":"any/repo","write":false}]'
           kill $A $F
       - name: 偽の GitHub を相手に、読み書きのリポジトリに issue を書く
         run: |
           ./出力/偽Ollama 11439 > 出力/偽Ollama7.log 2>&1 &
           F=$!
-          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11439 --db 出力/GitHub書.db --port 8099 --github-api http://127.0.0.1:11439 --github-repos o/r,p/* > 出力/アプリ7.log 2>&1 &
+          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11439 --db 出力/GitHub書.db --port 8099 --github-api http://127.0.0.1:11439 > 出力/アプリ7.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8099/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8099 出力/アプリ7.log
@@ -715,7 +728,7 @@ jobs:
           git -C 出力/種 push -q origin HEAD:main
           ./出力/偽Ollama 11440 > 出力/偽Ollama8.log 2>&1 &
           F=$!
-          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11440 --db 出力/GitHub作業.db --port 8100 --work 出力/作業G --sandbox-image python:3.12-slim --github-api http://127.0.0.1:11440 --github-git "file://$PWD/出力/裸" --github-repos o/r,o/empty > 出力/アプリ8.log 2>&1 &
+          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11440 --db 出力/GitHub作業.db --port 8100 --work 出力/作業G --sandbox-image python:3.12-slim --github-api http://127.0.0.1:11440 --github-git "file://$PWD/出力/裸" > 出力/アプリ8.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8100/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8100 出力/アプリ8.log
