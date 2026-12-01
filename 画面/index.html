@@ -143,6 +143,18 @@
       </div>
       <span id="MCP様子" class="淡 小字"></span>
     </details>
+    <details id="雲欄">
+      <summary class="欄名">☁ クラウドの API(OpenAI 互換。選んだ会話は、この機械の外へ送られます)</summary>
+      <ul id="雲一覧"></ul>
+      <div class="行 雲追加" id="雲追加" hidden>
+        <input id="雲名" placeholder="名前(例: OpenAI)" aria-label="提供元の名前" maxlength="50" autocomplete="off">
+        <input id="雲宛先" placeholder="https://api.openai.com/v1" aria-label="OpenAI 互換の API の URL" autocomplete="off">
+        <input id="雲鍵" type="password" placeholder="API の鍵(あれば)" aria-label="API の鍵" autocomplete="off">
+        <input id="雲型" placeholder="出すモデル(空ならすべて。例: gpt-4o-mini)" aria-label="一覧に出すモデルの名前(空白か、で区切る)" autocomplete="off">
+        <button id="雲足す" type="button" class="小">足す</button>
+      </div>
+      <span id="雲様子" class="淡 小字"></span>
+    </details>
     <details id="資料欄">
       <summary class="欄名">📚 資料(ファイルの集まり。会話に付けると、モデルが探して答えに使います)</summary>
       <ul id="資料一覧"></ul>
@@ -196,6 +208,7 @@
     <button id="送る" type="submit" class="主">送る</button>
     <button id="止める" type="button" hidden>止める</button>
   </form>
+  <div id="雲知らせ" class="小字" role="note" hidden></div>
   <div id="文脈欄" class="小字" hidden><span id="文脈字"></span><span class="文脈棒" aria-hidden="true"><span id="文脈棒中"></span></span></div>
 </div>
 <script src="書式.js"></script>
@@ -208,6 +221,7 @@
 <script src="添付.js"></script>
 <script src="資料.js"></script>
 <script src="MCP.js"></script>
+<script src="雲.js"></script>
 <script src="検索.js"></script>
 <script src="準備.js"></script>
 </body>
