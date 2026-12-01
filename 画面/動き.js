@@ -43,7 +43,6 @@ let モデル群 = [];
 let 見えるモデル群 = [];   // 画像を読めるモデル(/api/models の catalog の capabilities に vision がある)
 let 見えないモデル群 = new Set(); // 画像を読めないと分かっているモデル(capabilities が空なら分からないので入れない)
 let 新規倉 = [];        // まだ会話を作っていないときに ⚙ で足したリポジトリ
-let 許可倉 = [];        // サーバーが許しているリポジトリ(--github-repos)。空ならどれでも足せる
 let 倉案内文 = "";
 let 決まり群 = [];      // しまってある決まりの一覧 [{id, name, default, length, uses}]
 let 新規決まり = null;  // まだ会話を作っていないときに ⚙ で選んだ決まりの番号(null なら既定の決まりと、モードの場面の決まり)
@@ -541,13 +540,6 @@ async function 倉保存(群) {
   倉一覧表示();
 }
 
-// 「owner/*」で許しているときは、そのどれでも足せる。--github-repos がなければどれでも。足せるかはサーバーも確かめる
-function 許可済(倉) {
-  if (許可倉.length === 0) return true;
-  const 小 = 倉.toLowerCase();
-  return 許可倉.some((p) => { const q = p.toLowerCase(); return q.endsWith("/*") ? 小.startsWith(q.slice(0, -1)) && !小.slice(q.length - 1).includes("/") : 小 === q; });
-}
-
 function 倉候補表示(群) {
   $("倉候補").textContent = "";
   for (const p of [...new Set(群)]) { const o = document.createElement("option"); o.value = p; $("倉候補").append(o); }
@@ -557,14 +549,13 @@ function 倉候補表示(群) {
 async function 倉候補取得() {
   try {
     const r = await (await fetch("/api/github/repos")).json();
-    倉候補表示([...許可倉.filter((p) => !p.endsWith("/*")), ...(r.repos || [])]);
+    倉候補表示(r.repos || []);
   } catch (e) { /* 候補がなくても、名前を書けば足せる */ }
 }
 
 $("倉足す").addEventListener("click", async () => {
   const 倉 = $("倉名").value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/$/, "");
   if (!/^[\w.-]+\/[\w.-]+$/.test(倉)) { $("倉案内").textContent = "owner/名前 の形で書いてください"; return; }
-  if (!許可済(倉)) { $("倉案内").textContent = `${倉} は使えません。起動するときの --github-repos(${許可倉.join(", ")})に入るものだけです`; return; }
   $("倉案内").textContent = 倉案内文;
   const 群 = 今の倉().filter((y) => y.repo.toLowerCase() !== 倉.toLowerCase());
   await 倉保存([...群, { repo: 倉, write: $("倉権限").value === "write" }]);
@@ -1819,10 +1810,8 @@ $("帳調べ直す").addEventListener("click", () => 帳調べ直す(""));
       GitHubボタン.disabled = false;
       GitHubボタン.title = "押してあると、モデルが会話のリポジトリ(⚙ で足す)を GitHub から読みます";
       GitHub切替(保存値("GitHub", "") === "1");
-      許可倉 = i.githubRepos || [];
-      倉候補表示(許可倉.filter((p) => !p.endsWith("/*")));
       $("倉欄").hidden = false;
-      倉案内文 = (i.githubUser ? `${i.githubUser} として読みます。` : "鍵がないので、公開のリポジトリだけ読めます。") + (許可倉.length ? `足せるのは ${許可倉.join(", ")} です。` : "owner/名前 で、どのリポジトリでも足せます(使えるかは鍵の権限によります)。");
+      倉案内文 = (i.githubUser ? `${i.githubUser} として読みます。` : "鍵がないので、公開のリポジトリだけ読めます。") + "owner/名前 で、どのリポジトリでも足せます(使えるかは鍵の権限によります)。";
       $("倉案内").textContent = 倉案内文;
       倉候補取得();
     }

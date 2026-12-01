@@ -1,6 +1,5 @@
 # 設定: 起動の引数と環境変数 OLLAMA_HOST・OLLAMA_API_KEY・OLLAMA_CONTEXT_LENGTH・SEARXNG_URL・GITHUB_TOKEN から、つなぐ先・ポート・会話をしまうファイル・ウェブ検索・GitHub を決める
 #   既定設定する                 … OLLAMA_HOST・OLLAMA_API_KEY・SEARXNG_URL・GITHUB_TOKEN を見た既定の設定
-#   倉列 を 倉列分解する           … 「owner/名前,owner/*」を、空白を除いたリストにする
 #   引数 を s で 引数解釈する      … 「--名前 値」を前から読んで s を変える((設定 と 文字列) の 成否)
 #   s を Git基点決定する           … clone・push する URL の頭
 
@@ -12,7 +11,7 @@
 # 機 はコンテナを動かす命令(--container-engine。「」なら起動のときに docker か podman に決める)、
 # 探自動 は、検索の設定がなく機が使えるときに SearXNG のコンテナを動かすか(--no-searxng で偽)、探管理 はそうして動かしたか(起動のときに決める)、
 # 文書可 は砂場のイメージが文書(Word・PDF)を作れるか(起動のときに決める)、作業 は砂場と共有する手元のフォルダの親
-# GitHub鍵 は GitHub の鍵(モデル・画面・砂場には渡さない)、GitHub倉群 は使ってよいリポジトリ(「owner/名前」か「owner/*」。空なら GitHub は使わない)、
+# GitHub鍵 は GitHub の鍵(モデル・画面・砂場には渡さない)、(リポジトリは ⚙ の設定で会話ごとにどれでも足せる)、
 # GitHub基点 は GitHub の API の基点、GitHub利用者 は起動のときに鍵で確かめた利用者の名前、
 # Git基点 は clone・push する URL の頭(「」なら GitHub基点 から決める)、Git作者 は commit の「名前 <メール>」(「」なら GitHub利用者 から決める)
 # ウェブ道具可 はウェブ検索が使えるときに、道具を使えるモデルへ web_search・web_fetch を渡すか(--no-web-tools で偽)
@@ -27,7 +26,7 @@
 # 既定文脈 は、会話が文脈の長さ(num_ctx)を決めていないときに Ollama が使う長さ(トークン)。
 # OLLAMA_CONTEXT_LENGTH か --ollama-context で変える(Ollama の既定と同じ 4096 が既定。Ollama の側で変えたときに合わせる)
 設定 とは 基点 と 待受 と ポート と 帳 と 画面 と SearXNG と 検索鍵 と 検索先 と 砂像 と 砂網 と 作業 と 制御 と 改訂 と 起動時 と
-    GitHub鍵 と GitHub倉群 と GitHub基点 と GitHub利用者 と Git基点 と Git作者 と 調べ指名 と 調べ上限 と 調べ可 と 文書可 と ウェブ道具可 と 既定文脈 と
+    GitHub鍵 と GitHub基点 と GitHub利用者 と Git基点 と Git作者 と 調べ指名 と 調べ上限 と 調べ可 と 文書可 と ウェブ道具可 と 既定文脈 と
     人番 と 共帳 と 初回鍵 と 開く と 機 と 探自動 と 探管理 と 更新元 の 組
 
 既定検索先 とは 「https://ollama.com/api/web_search」
@@ -50,7 +49,7 @@ Ollama既定文脈 とは 4096
   文脈 とは 「OLLAMA_CONTEXT_LENGTH」 を 環境内の環境変数取得した 結果
   （基点 は （環境値 を 基点にする） で 待受 は 「127.0.0.1」 で ポート は 8080 で 帳 は 「ohanashi.db」 で 画面 は 「画面」 で
       SearXNG は （探 を 末尾斜線除去する） で 検索鍵 は 鍵 で 検索先 は 既定検索先 で 砂像 は 「」 で 砂網 は 「none」 で 作業 は 「作業」 で
-      制御 は 「」 で 改訂 は 「」 で 起動時 は 0 で GitHub鍵 は GH鍵 で GitHub倉群 は 空 で GitHub基点 は 既定GitHub基点 で
+      制御 は 「」 で 改訂 は 「」 で 起動時 は 0 で GitHub鍵 は GH鍵 で GitHub基点 は 既定GitHub基点 で
       GitHub利用者 は 「」 で Git基点 は 「」 で Git作者 は 「」 で 調べ指名 は 「」 で 調べ上限 は 0 で 調べ可 は 真 で 文書可 は 偽 で ウェブ道具可 は 真 で
       既定文脈 は （文脈 を 文脈値にする） で 人番 は 0 で 共帳 は 「ohanashi.db」 で 初回鍵 は 「」 で 開く は 偽 で 機 は 「」 で 探自動 は 真 で 探管理 は 偽 で 更新元 は 「」 の 設定）
       を 結果にする
@@ -74,7 +73,7 @@ v を 文脈値にする とは もし （v を 数値確認する） が
 文字列 を 末尾斜線除去する は 文字列 を 返す
 v を 末尾斜線除去する とは もし v が 「/」 で 末尾一致である ならば v から （v の 長さ - 1） を 先頭取得する そうでなければ v
 
-使い方 とは 「使い方: ohanashi-ollama [--ollama URL] [--listen アドレス] [--port ポート] [--db ファイル] [--screen フォルダ] [--searxng URL] [--web-search URL] [--sandbox-image イメージ] [--sandbox-network ネットワーク] [--container-engine docker|podman] [--no-searxng] [--work フォルダ] [--control フォルダ] [--revision 版] [--github-repos owner/名前,owner/*] [--github-token 鍵] [--github-api URL] [--ollama-context トークン] [--research-model モデル] [--research-max-size GB] [--no-research] [--no-web-tools] [--update-from-releases] [--releases-url URL] [--open]」
+使い方 とは 「使い方: ohanashi-ollama [--ollama URL] [--listen アドレス] [--port ポート] [--db ファイル] [--screen フォルダ] [--searxng URL] [--web-search URL] [--sandbox-image イメージ] [--sandbox-network ネットワーク] [--container-engine docker|podman] [--no-searxng] [--work フォルダ] [--control フォルダ] [--revision 版] [--github-token 鍵] [--github-api URL] [--ollama-context トークン] [--research-model モデル] [--research-max-size GB] [--no-research] [--no-web-tools] [--update-from-releases] [--releases-url URL] [--open]」
 
 # 「--名前 値」を前から順に読む
 文字列 の リスト を 設定 で 引数解釈する は （設定 と 文字列） の 成否 を 返す
@@ -104,7 +103,8 @@ s に 名 と 値 を 項目設定する とは
   そうでなければ もし 名 = 「--control」 ならば （制御 は （値 を 末尾斜線除去する） の s） の 成功
   そうでなければ もし 名 = 「--revision」 ならば （改訂 は 値 の s） の 成功
   そうでなければ もし 名 = 「--releases-url」 ならば （更新元 は 値 の s） の 成功
-  そうでなければ もし 名 = 「--github-repos」 ならば （値 を 倉列分解する） を （群 を 受け取って （GitHub倉群 は 群 の s） を 返すこと） で 写像する
+  # --github-repos(使ってよいリポジトリを限る)はなくした。前の起動の仕方でも動くように、付けても値ごと読み飛ばす
+  そうでなければ もし 名 = 「--github-repos」 ならば s の 成功
   そうでなければ もし 名 = 「--github-token」 ならば （GitHub鍵 は 値 の s） の 成功
   そうでなければ もし 名 = 「--github-api」 ならば （GitHub基点 は （値 を 末尾斜線除去する） の s） の 成功
   そうでなければ もし 名 = 「--github-git」 ならば （Git基点 は （値 を 末尾斜線除去する） の s） の 成功
@@ -113,13 +113,6 @@ s に 名 と 値 を 項目設定する とは
   そうでなければ もし 名 = 「--research-model」 ならば （調べ指名 は 値 の s） の 成功
   そうでなければ もし 名 = 「--research-max-size」 ならば （値 を 数値確認する） を （n を 受け取って （調べ上限 は n の s） を 返すこと） で 写像する
   そうでなければ （「知らない引数です: 」 + 名） の 失敗
-
-# 「owner/名前,owner/*」を分ける。形が違うものがあれば失敗
-文字列 を 倉列分解する は （文字列 の リスト と 文字列） の 成否 を 返す
-列 を 倉列分解する とは
-  もし 悪 が 空 ならば 群 の 成功 そうでなければ （「--github-repos は owner/名前 か owner/* をカンマで並べます: 」 + （悪 を 「,」 で 結合する）） の 失敗
-ただし 群 とは （（列 を 「,」 で 分割する） の それぞれ を 空白除去する） から 有字であること で 選別する
-ただし 悪 とは 群 から 倉型違いであること で 選別する
 
 文字列 を 設定 で 作者設定する は （設定 と 文字列） の 成否 を 返す
 値 を s で 作者設定する とは もし 値 が 作者形である ならば （Git作者 は 値 の s） の 成功 そうでなければ 「--git-author は『名前 <メール>』の形で書きます」 の 失敗
@@ -141,6 +134,3 @@ s を Git基点決定する とは
 文字列 が 有字である は 真偽 を 返す
 s が 有字である とは s ≠ 「」
 
-文字列 が 倉型違いである は 真偽 を 返す
-s が 倉型違いである とは もし 部分 の 長さ = 2 ならば （部分 の 先頭 = 「」） または （部分 の 最後 = 「」） または （部分 の 先頭 = 「*」） そうでなければ 真
-ただし 部分 とは s を 「/」 で 分割する
