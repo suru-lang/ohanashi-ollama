@@ -8,7 +8,9 @@
 「環境」 を 読み込む
 # SearXNG は自分で動かす SearXNG の URL(あれば、ウェブ検索はこれを使う)。
 # 検索鍵 は Ollama の web 検索 API の鍵、検索先 はその URL。どちらもなければウェブ検索は使えない
-# 砂像・砂網 は砂場(Docker のコンテナ)のイメージとネットワーク(砂像 が「」なら、起動のときに ohanashi-sandbox があればそれ、なければ 既定砂像)、
+# 砂像・砂網 は砂場(Docker か Podman のコンテナ)のイメージとネットワーク(砂像 が「」なら、起動のときに ohanashi-sandbox があればそれ、なければ 公開砂像)、
+# 機 はコンテナを動かす命令(--container-engine。「」なら起動のときに docker か podman に決める)、
+# 探自動 は、検索の設定がなく機が使えるときに SearXNG のコンテナを動かすか(--no-searxng で偽)、探管理 はそうして動かしたか(起動のときに決める)、
 # 文書可 は砂場のイメージが文書(Word・PDF)を作れるか(起動のときに決める)、作業 は砂場と共有する手元のフォルダの親
 # GitHub鍵 は GitHub の鍵(モデル・画面・砂場には渡さない)、GitHub倉群 は使ってよいリポジトリ(「owner/名前」か「owner/*」。空なら GitHub は使わない)、
 # GitHub基点 は GitHub の API の基点、GitHub利用者 は起動のときに鍵で確かめた利用者の名前、
@@ -20,17 +22,20 @@
 # 共帳 は、利用者とログインの表とモデル帳をしまう帳(はじめの人の帳。帳 は、ログインしている人の会話をしまう帳)
 # 初回鍵 は、まだだれもいないときに、はじめの人を作るための鍵(起動のときに端末に出す。「」ならもういる)
 # 制御 は 起動.sh と話すフォルダ(「」なら画面から再起動できない)、改訂 は動いているコミット(起動.sh が渡す)、起動時 は動き始めた時刻(画面が、動かし直したかを知るため)
+# 更新元 は、新しい版を見る GitHub Releases の API(--update-from-releases。インストーラーのショートカットが付ける。「」なら見ない)
+# 開く は、起動したら既定のブラウザで画面を開くか(--open。インストーラーのショートカットが付ける)
 # 既定文脈 は、会話が文脈の長さ(num_ctx)を決めていないときに Ollama が使う長さ(トークン)。
 # OLLAMA_CONTEXT_LENGTH か --ollama-context で変える(Ollama の既定と同じ 4096 が既定。Ollama の側で変えたときに合わせる)
 設定 とは 基点 と 待受 と ポート と 帳 と 画面 と SearXNG と 検索鍵 と 検索先 と 砂像 と 砂網 と 作業 と 制御 と 改訂 と 起動時 と
     GitHub鍵 と GitHub倉群 と GitHub基点 と GitHub利用者 と Git基点 と Git作者 と 調べ指名 と 調べ上限 と 調べ可 と 文書可 と ウェブ道具可 と 既定文脈 と
-    人番 と 共帳 と 初回鍵 の 組
+    人番 と 共帳 と 初回鍵 と 開く と 機 と 探自動 と 探管理 と 更新元 の 組
 
 既定検索先 とは 「https://ollama.com/api/web_search」
-既定砂像 とは 「python:3.12-slim」
-# 文書を作れる砂場のイメージ(docker build -t ohanashi-sandbox 砂場)
+# 文書を作れる砂場のイメージ。手元で作ったもの(docker build -t ohanashi-sandbox 砂場)があればそれ、なければ公開のもの(砂場 の流れが main で作る)
 文書砂像 とは 「ohanashi-sandbox」
+公開砂像 とは 「ghcr.io/suru-lang/ohanashi-sandbox:latest」
 既定GitHub基点 とは 「https://api.github.com」
+既定リリース先 とは 「https://api.github.com/repos/suru-lang/ohanashi-ollama/releases/latest」
 # Ollama の既定の文脈の長さ(num_ctx)
 Ollama既定文脈 とは 4096
 
@@ -47,7 +52,7 @@ Ollama既定文脈 とは 4096
       SearXNG は （探 を 末尾斜線除去する） で 検索鍵 は 鍵 で 検索先 は 既定検索先 で 砂像 は 「」 で 砂網 は 「none」 で 作業 は 「作業」 で
       制御 は 「」 で 改訂 は 「」 で 起動時 は 0 で GitHub鍵 は GH鍵 で GitHub倉群 は 空 で GitHub基点 は 既定GitHub基点 で
       GitHub利用者 は 「」 で Git基点 は 「」 で Git作者 は 「」 で 調べ指名 は 「」 で 調べ上限 は 0 で 調べ可 は 真 で 文書可 は 偽 で ウェブ道具可 は 真 で
-      既定文脈 は （文脈 を 文脈値にする） で 人番 は 0 で 共帳 は 「ohanashi.db」 で 初回鍵 は 「」 の 設定）
+      既定文脈 は （文脈 を 文脈値にする） で 人番 は 0 で 共帳 は 「ohanashi.db」 で 初回鍵 は 「」 で 開く は 偽 で 機 は 「」 で 探自動 は 真 で 探管理 は 偽 で 更新元 は 「」 の 設定）
       を 結果にする
   以上です
 
@@ -69,7 +74,7 @@ v を 文脈値にする とは もし （v を 数値確認する） が
 文字列 を 末尾斜線除去する は 文字列 を 返す
 v を 末尾斜線除去する とは もし v が 「/」 で 末尾一致である ならば v から （v の 長さ - 1） を 先頭取得する そうでなければ v
 
-使い方 とは 「使い方: ohanashi-ollama [--ollama URL] [--listen アドレス] [--port ポート] [--db ファイル] [--screen フォルダ] [--searxng URL] [--web-search URL] [--sandbox-image イメージ] [--sandbox-network ネットワーク] [--work フォルダ] [--control フォルダ] [--revision 版] [--github-repos owner/名前,owner/*] [--github-token 鍵] [--github-api URL] [--ollama-context トークン] [--research-model モデル] [--research-max-size GB] [--no-research] [--no-web-tools]」
+使い方 とは 「使い方: ohanashi-ollama [--ollama URL] [--listen アドレス] [--port ポート] [--db ファイル] [--screen フォルダ] [--searxng URL] [--web-search URL] [--sandbox-image イメージ] [--sandbox-network ネットワーク] [--container-engine docker|podman] [--no-searxng] [--work フォルダ] [--control フォルダ] [--revision 版] [--github-repos owner/名前,owner/*] [--github-token 鍵] [--github-api URL] [--ollama-context トークン] [--research-model モデル] [--research-max-size GB] [--no-research] [--no-web-tools] [--update-from-releases] [--releases-url URL] [--open]」
 
 # 「--名前 値」を前から順に読む
 文字列 の リスト を 設定 で 引数解釈する は （設定 と 文字列） の 成否 を 返す
@@ -77,6 +82,9 @@ v を 末尾斜線除去する とは もし v が 「/」 で 末尾一致で�
 引数 を s で 引数解釈する とは
   もし 引数 の 先頭 = 「--no-research」 ならば （引数 から 1 を 先頭削除する） を （調べ可 は 偽 の s） で 引数解釈する
   そうでなければ もし 引数 の 先頭 = 「--no-web-tools」 ならば （引数 から 1 を 先頭削除する） を （ウェブ道具可 は 偽 の s） で 引数解釈する
+  そうでなければ もし 引数 の 先頭 = 「--open」 ならば （引数 から 1 を 先頭削除する） を （開く は 真 の s） で 引数解釈する
+  そうでなければ もし 引数 の 先頭 = 「--no-searxng」 ならば （引数 から 1 を 先頭削除する） を （探自動 は 偽 の s） で 引数解釈する
+  そうでなければ もし 引数 の 先頭 = 「--update-from-releases」 ならば （引数 から 1 を 先頭削除する） を （更新元 は 既定リリース先 の s） で 引数解釈する
   そうでなければ もし 引数 の 長さ < 2 ならば （（引数 の 先頭） + 「 の後ろに値がありません」） の 失敗
   そうでなければ （s に （引数 の 先頭） と （引数 から 2 を 番目取得する） を 項目設定する） を （t を 受け取って （（引数 から 2 を 先頭削除する） を t で 引数解釈する） を 返すこと） で 連鎖する
 
@@ -90,10 +98,12 @@ s に 名 と 値 を 項目設定する とは
   そうでなければ もし 名 = 「--searxng」 ならば （SearXNG は （値 を 末尾斜線除去する） の s） の 成功
   そうでなければ もし 名 = 「--sandbox-image」 ならば （砂像 は 値 の s） の 成功
   そうでなければ もし 名 = 「--sandbox-network」 ならば （砂網 は 値 の s） の 成功
+  そうでなければ もし 名 = 「--container-engine」 ならば （機 は 値 の s） の 成功
   そうでなければ もし 名 = 「--work」 ならば （作業 は （値 を 末尾斜線除去する） の s） の 成功
   そうでなければ もし 名 = 「--web-search」 ならば （検索先 は 値 の s） の 成功
   そうでなければ もし 名 = 「--control」 ならば （制御 は （値 を 末尾斜線除去する） の s） の 成功
   そうでなければ もし 名 = 「--revision」 ならば （改訂 は 値 の s） の 成功
+  そうでなければ もし 名 = 「--releases-url」 ならば （更新元 は 値 の s） の 成功
   そうでなければ もし 名 = 「--github-repos」 ならば （値 を 倉列分解する） を （群 を 受け取って （GitHub倉群 は 群 の s） を 返すこと） で 写像する
   そうでなければ もし 名 = 「--github-token」 ならば （GitHub鍵 は 値 の s） の 成功
   そうでなければ もし 名 = 「--github-api」 ならば （GitHub基点 は （値 を 末尾斜線除去する） の s） の 成功

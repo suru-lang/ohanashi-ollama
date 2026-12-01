@@ -121,6 +121,16 @@
       </div>
       <span id="記憶様子" class="淡 小字"></span>
     </details>
+    <details id="検索欄" hidden>
+      <summary class="欄名">🌐 ウェブ検索(Ollama の API キー。SearXNG を使うときは要りません)</summary>
+      <span id="検索様子" class="淡 小字"></span>
+      <div class="行 検索鍵行">
+        <input id="検索鍵" type="password" placeholder="Ollama の API キー" aria-label="Ollama のウェブ検索の API キー" autocomplete="off">
+        <button id="検索鍵保存" type="button" class="小">しまう</button>
+        <button id="検索鍵消す" type="button" class="小" hidden>消す</button>
+      </div>
+      <span class="淡 小字"><a href="https://ollama.com/settings/keys" target="_blank" rel="noopener">ollama.com で API キーを作れます</a>(無料のアカウントで使えます)。鍵は検索にだけ使い、画面には戻しません。</span>
+    </details>
     <details id="MCP欄">
       <summary class="欄名">🔌 MCP サーバー(会話で使うと、モデルがサーバーの道具を使えます)</summary>
       <ul id="MCP一覧"></ul>
@@ -176,6 +186,10 @@
     <p class="淡 小字">設定は会話ごとにしまい、この会話のすべてのスレッドに効きます。次に送るときから使います。</p>
   </section>
   <div id="知らせ" hidden></div>
+  <section id="準備" aria-label="準備" hidden>
+    <div class="準備頭"><strong>はじめる準備</strong><button id="準備閉じる" type="button" class="小">あとで</button></div>
+    <ul id="準備一覧"></ul>
+  </section>
   <main id="会話" aria-live="polite">
     <div id="ようこそ">
       <img src="するぞう.svg" alt="" class="大印">
@@ -208,5 +222,7 @@
 <script src="資料.js"></script>
 <script src="MCP.js"></script>
 <script src="雲.js"></script>
+<script src="検索.js"></script>
+<script src="準備.js"></script>
 </body>
 </html>

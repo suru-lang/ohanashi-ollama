@@ -1,6 +1,8 @@
 # 文書を作れる砂場のイメージ ohanashi-sandbox(砂場/Dockerfile)を作り、日本語の Markdown から docx・PDF・xlsx・pptx ができることと、
 # 偽の Ollama を相手に、道具 make_document で作った文書を画面の道から落とせることを確かめます。
 # イメージを作るのに数分かかるので、砂場と文書にかかわるファイルが変わったときだけ動かします。
+# main では、できたイメージを ghcr.io/suru-lang/ohanashi-sandbox に置きます(:latest と、砂場/ の木のハッシュの札)。
+# アプリは、手元に ohanashi-sandbox がなければ、これを使います。
 name: 砂場のイメージ
 
 on:
@@ -25,6 +27,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   sandbox:
@@ -39,6 +42,8 @@ jobs:
       - name: kumu と suruc を入れる
         env:
           GOPROXY: direct
+          # 新しいコミットは sum.golang.org がまだ読めず 404 になることがあるので、suru-lang のものは照合しない
+          GONOSUMDB: github.com/suru-lang
         run: |
           go install github.com/suru-lang/suru/cmd/kumu@main
           go install github.com/suru-lang/suru/cmd/suruc@main
@@ -82,7 +87,7 @@ jobs:
           ~/go/bin/kumu 作る
           ~/go/bin/suruc 道具/偽Ollama.suru -o 出力/偽Ollama
           ./出力/偽Ollama 11435 > 出力/偽Ollama.log 2>&1 &
-          ./出力/ohanashi-ollama --ollama http://127.0.0.1:11435 --db 出力/文書.db --port 8093 --work 出力/作業D --no-research > 出力/アプリ.log 2>&1 &
+          ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11435 --db 出力/文書.db --port 8093 --work 出力/作業D --no-research > 出力/アプリ.log 2>&1 &
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8093/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8093 出力/アプリ.log
           # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
@@ -126,6 +131,19 @@ jobs:
           ! grep -F '"files"' 出力/言い張り答え
           curl -s -X DELETE $B/api/conversations/1 | grep -F '{"deleted":true}'
           kill %1 %2
+      - name: 公開のイメージとして GHCR に置く(main だけ)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          I=ghcr.io/suru-lang/ohanashi-sandbox
+          T=$(git rev-parse --short=12 HEAD:砂場)
+          docker tag ohanashi-sandbox $I:latest
+          docker tag ohanashi-sandbox $I:$T
+          docker push $I:latest
+          docker push $I:$T
       - name: 記録を出す(失敗したとき)
         if: failure()
         run: |

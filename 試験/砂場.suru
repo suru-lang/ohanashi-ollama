@@ -1,0 +1,26 @@
+「試験」 を 読み込んで 使う
+「標準」 を 読み込んで 使う
+「ohanashi-ollama/砂場」 を 読み込んで 使う
+
+# 機(docker・podman)を動かす命令の組み立て。sh は '…'、Windows の cmd.exe は記号があるときだけ "…"
+組立試験する は 真偽 を 返す 入出力動作
+組立試験する とは 以下の入出力手順です
+  （「Linux」 と （「docker」 と 「inspect」 と 「-f」 と 「{{.State.Running}} {{.HostConfig.NetworkMode}}」 と 「ohanashi-8080-1」） で 引数組立する） を
+      「'docker' 'inspect' '-f' '{{.State.Running}} {{.HostConfig.NetworkMode}}' 'ohanashi-8080-1'」 に 一致確認する
+  （「Windows」 と （「podman」 と 「inspect」 と 「-f」 と 「{{.State.Running}} {{.HostConfig.NetworkMode}}」 と 「ohanashi-8080-1」） で 引数組立する） を
+      「podman inspect -f "{{.State.Running}} {{.HostConfig.NetworkMode}}" ohanashi-8080-1」 に 一致確認する
+  # 道に空白があれば、cmd /c が外す " をもう1組足す
+  （「Windows」 と （「C:\Program Files\RedHat\Podman\podman.exe」 と 「-v」 と 「C:\Users\花子\作業\1:/work」 と 「」） で 引数組立する） を
+      「""C:\Program Files\RedHat\Podman\podman.exe" -v C:\Users\花子\作業\1:/work """」 に 一致確認する
+  # 中の " は \"、% や & は囲む
+  （「Windows」 と （「sh」 と 「-c」 と 「c=$(cat); exec sh -c "$c" </dev/null」 と 「100%」） で 引数組立する） を
+      「sh -c "c=$(cat); exec sh -c \"$c\" </dev/null" "100%"」 に 一致確認する
+  （「Darwin」 と （「sh」 と 「-c」 と 「echo 'a'」） で 引数組立する） を 「'sh' '-c' 'echo '\''a'\'''」 に 一致確認する
+  以上です
+
+機名試験する は 真偽 を 返す 入出力動作
+機名試験する とは 以下の入出力手順です
+  （「docker」 を 機名にする） を 「Docker」 に 一致確認する
+  （「podman」 を 機名にする） を 「Podman」 に 一致確認する
+  （「C:\Program Files\RedHat\Podman\podman.exe」 を 機名にする） を 「Podman」 に 一致確認する
+  以上です

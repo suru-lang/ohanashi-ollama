@@ -1,0 +1,17 @@
+「試験」 を 読み込んで 使う
+「標準」 を 読み込んで 使う
+「ohanashi-ollama/ブラウザ」 を 読み込む
+
+URL試験する は 真偽 を 返す 入出力動作
+URL試験する とは 以下の入出力手順です
+  （8080 と 「」 で ブラウザ内の画面URLにする） を 「http://localhost:8080/」 に 一致確認する
+  （9000 と 「1a2b3c」 で ブラウザ内の画面URLにする） を 「http://localhost:9000/#setup=1a2b3c」 に 一致確認する
+  以上です
+
+命令試験する は 真偽 を 返す 入出力動作
+命令試験する とは 以下の入出力手順です
+  u とは 「http://localhost:8080/#setup=ab」
+  （「Windows」 と u で ブラウザ内の開く命令にする） を 「start "" "http://localhost:8080/#setup=ab"」 に 一致確認する
+  （「Darwin」 と u で ブラウザ内の開く命令にする） を 「open 'http://localhost:8080/#setup=ab'」 に 一致確認する
+  （「Linux」 と u で ブラウザ内の開く命令にする） を 「xdg-open 'http://localhost:8080/#setup=ab' >/dev/null 2>&1 &」 に 一致確認する
+  以上です

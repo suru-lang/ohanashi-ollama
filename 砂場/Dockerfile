@@ -31,3 +31,5 @@ COPY 文書.css 文書.py /opt/ohanashi/
 
 # ohanashi-ollama は、この印で「文書を作れるイメージ」と分かり、道具 make_document を渡す
 LABEL ohanashi.documents="1"
+# GHCR(ghcr.io/suru-lang/ohanashi-sandbox)で、このリポジトリとつなぐ
+LABEL org.opencontainers.image.source="https://github.com/suru-lang/ohanashi-ollama"

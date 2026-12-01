@@ -36,6 +36,8 @@ jobs:
         # @main は Go のモジュールのプロキシが少し前の main を覚えていることがあるので、GitHub から直接取る
         env:
           GOPROXY: direct
+          # 新しいコミットは sum.golang.org がまだ読めず 404 になることがあるので、suru-lang のものは照合しない
+          GONOSUMDB: github.com/suru-lang
         run: |
           go install github.com/suru-lang/suru/cmd/kumu@main
           go install github.com/suru-lang/suru/cmd/suruc@main
@@ -83,6 +85,7 @@ jobs:
           command curl -s -c 出力/クッキー二人目 -X POST -d '{"name":"二人目","password":"二人目の合言葉です"}' http://127.0.0.1:8090/api/auth/login | grep -F '"id":2'
           command curl -s -b 出力/クッキー二人目 -X POST -d '{"model":"偽"}' http://127.0.0.1:8090/api/conversations | grep -F '"id":1'
           command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/users | grep -x 403
+          command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/search-key | grep -x 403
           command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8090/api/restart | grep -x 403
           command curl -s -b 出力/クッキー二人目 -X POST http://127.0.0.1:8090/api/auth/logout | grep -F '{"ok":true}'
           command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/conversations | grep -x 401
@@ -418,7 +421,7 @@ jobs:
         run: |
           ./出力/偽Ollama 11436 > 出力/偽Ollama5.log 2>&1 &
           F=$!
-          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11436 --db 出力/GitHub.db --port 8093 --github-api http://127.0.0.1:11436 --github-repos o/r,p/* > 出力/アプリ5.log 2>&1 &
+          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11436 --db 出力/GitHub.db --port 8093 --github-api http://127.0.0.1:11436 --github-repos o/r,p/* > 出力/アプリ5.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8093/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8093 出力/アプリ5.log
@@ -447,7 +450,7 @@ jobs:
           curl -s -X POST -d '{"conversation":2,"github":true}' $B/api/chat | grep -F '{"notice":"この会話には GitHub のリポジトリがありません。⚙ の設定で足してください"}'
           kill $A
           # --github-repos がなくても、鍵があれば使える。会話には、どのリポジトリでも足せる
-          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11436 --db 出力/GitHub2.db --port 8101 --github-api http://127.0.0.1:11436 > 出力/アプリ9.log 2>&1 &
+          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11436 --db 出力/GitHub2.db --port 8101 --github-api http://127.0.0.1:11436 > 出力/アプリ9.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8101/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8101 出力/アプリ9.log
@@ -460,7 +463,7 @@ jobs:
           curl -s -X PUT -d '{"repos":[{"repo":"x/y","write":true},{"repo":"bad"}]}' http://127.0.0.1:8101/api/conversations/1 | grep -F '"repos":[{"repo":"x/y","write":true}]'
           kill $A
           # 鍵が違えば、起動のときに知らせる(鍵は出さない)
-          GITHUB_TOKEN=違う鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11436 --db 出力/GitHub.db --port 8098 --github-api http://127.0.0.1:11436 --github-repos o/r > 出力/アプリ6.log 2>&1 &
+          GITHUB_TOKEN=違う鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11436 --db 出力/GitHub.db --port 8098 --github-api http://127.0.0.1:11436 --github-repos o/r > 出力/アプリ6.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8098/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8098 出力/アプリ6.log
@@ -474,7 +477,7 @@ jobs:
         run: |
           ./出力/偽Ollama 11439 > 出力/偽Ollama7.log 2>&1 &
           F=$!
-          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11439 --db 出力/GitHub書.db --port 8099 --github-api http://127.0.0.1:11439 --github-repos o/r,p/* > 出力/アプリ7.log 2>&1 &
+          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11439 --db 出力/GitHub書.db --port 8099 --github-api http://127.0.0.1:11439 --github-repos o/r,p/* > 出力/アプリ7.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8099/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8099 出力/アプリ7.log
@@ -505,7 +508,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           ./出力/偽Ollama 11435 > 出力/偽Ollama.log 2>&1 &
-          ./出力/ohanashi-ollama --ollama http://127.0.0.1:11435 --db 出力/砂場.db --port 8092 --work 出力/作業 > 出力/アプリ3.log 2>&1 &
+          ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11435 --db 出力/砂場.db --port 8092 --work 出力/作業 --sandbox-image python:3.12-slim > 出力/アプリ3.log 2>&1 &
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8092/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8092 出力/アプリ3.log
           # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
@@ -520,9 +523,9 @@ jobs:
           grep -F '{"tool":{"name":"run","command":"python hello.py","output":"こんにちは\n","code":0}}' 出力/砂場答え
           grep -F '"path":"hello.py"' 出力/砂場答え
           [ "$(cat 出力/作業/1/hello.py)" = "print('こんにちは')" ]
-          # 答えの中でできたファイルは、終わりに {"files":…} で知らせる。ohanashi-sandbox がないので、文書の道具は渡さない
+          # 答えの中でできたファイルは、終わりに {"files":…} で知らせる。python:3.12-slim には文書の印がないので、文書の道具は渡さない
           grep -F '{"files":[{"path":"hello.py","size":25}]}' 出力/砂場答え
-          grep -F 'docker build -t ohanashi-sandbox 砂場' 出力/アプリ3.log
+          grep -F '砂場: 文書(Word・PDF・Excel・PowerPoint)は作れません(イメージ python:3.12-slim に印がありません)。' 出力/アプリ3.log
           curl -s $B/api/info | grep -F '"documents":false'
           # 道具の結果がモデルに返り、もう一度答える(偽の Ollama は道具の結果をおうむ返しする)
           [ "$(grep -o '"content":"[^"]*"' 出力/砂場答え | grep -v print | sed 's/"content":"//; s/"$//' | tr -d '\n')" = "書いて動かします。おうむ返し: こんにちは\n\n(終了コード 0)" ]
@@ -573,6 +576,52 @@ jobs:
           curl -s -X DELETE $B/api/conversations/1 | grep -F '{"deleted":true}'
           ! docker ps -a --format '{{.Names}}' | grep -x ohanashi-8092-1
           kill %1 %2
+      - name: 砂場(Podman)でコードを動かす(Linux)
+        # GitHub の Linux の機械には Podman も入っている。--container-engine podman で、同じ道具が動くことを確かめる
+        if: runner.os == 'Linux'
+        run: |
+          podman pull -q docker.io/library/python:3.12-slim
+          ./出力/偽Ollama 11435 > 出力/偽Ollama.log 2>&1 &
+          ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11435 --db 出力/ポッド.db --port 8097 --work 出力/作業P --sandbox-image docker.io/library/python:3.12-slim --container-engine podman --no-research > 出力/アプリP.log 2>&1 &
+          for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8097/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8097 出力/アプリP.log
+          curl() { command curl -b 出力/クッキー8097 "$@"; }
+          B=http://127.0.0.1:8097
+          grep -F '砂場: Podman ' 出力/アプリP.log
+          curl -s $B/api/info | grep -F '"sandbox":true'
+          curl -s -X POST -d '{"model":"偽"}' $B/api/conversations | grep -F '"id":1'
+          curl -s -X POST -d '{"role":"user","content":"コードを書いて"}' $B/api/conversations/1/messages > /dev/null
+          curl -s -X POST -d '{"conversation":1,"code":true}' $B/api/chat | tee 出力/ポッド答え
+          grep -F '{"tool":{"name":"run","command":"python hello.py","output":"こんにちは\n","code":0}}' 出力/ポッド答え
+          [ "$(cat 出力/作業P/1/hello.py)" = "print('こんにちは')" ]
+          podman ps --format '{{.Names}}' | grep -x ohanashi-8097-1
+          curl -s -X DELETE $B/api/conversations/1 | grep -F '{"deleted":true}'
+          ! podman ps -a --format '{{.Names}}' | grep -x ohanashi-8097-1
+          kill %1 %2
+      - name: 検索の設定がなければ SearXNG のコンテナを動かす(Linux)
+        # --searxng も OLLAMA_API_KEY もなく、Docker があれば、ohanashi-searxng を作って http://127.0.0.1:8888 を使う。JSON で答えることを確かめる
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p 出力/探
+          ./出力/ohanashi-ollama --ollama http://127.0.0.1:9 --db 出力/探/会話.db --port 8096 --no-research > 出力/アプリ探.log 2>&1 &
+          for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8096/ && break; sleep 0.2; done
+          sh 道具/試しログイン.sh 8096 出力/アプリ探.log
+          curl -s -b 出力/クッキー8096 http://127.0.0.1:8096/api/info | grep -F '"web":true'
+          grep -F 'ウェブ検索: SearXNG を、コンテナ ohanashi-searxng(http://127.0.0.1:8888)で動かして使います' 出力/アプリ探.log
+          grep -F 'secret_key' 出力/探/searxng/settings.yml
+          for i in $(seq 120); do [ "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:8888/search?q=suru&format=json')" = 200 ] && break; sleep 2; done
+          curl -s 'http://127.0.0.1:8888/search?q=suru&format=json' | grep -F '"query": "suru"'
+          grep -F 'ウェブ検索: SearXNG のコンテナ ohanashi-searxng を作りました。' 出力/アプリ探.log
+          kill %1
+          # 次に起動したときは、動いているものをそのまま使う
+          ./出力/ohanashi-ollama --ollama http://127.0.0.1:9 --db 出力/探/会話.db --port 8096 --no-research > 出力/アプリ探2.log 2>&1 &
+          for i in $(seq 50); do grep -qF 'ohanashi-searxng は動いています' 出力/アプリ探2.log && break; sleep 0.2; done
+          grep -F 'ウェブ検索: SearXNG のコンテナ ohanashi-searxng は動いています。' 出力/アプリ探2.log
+          kill %2
+          docker rm -f ohanashi-searxng
+      - name: Podman の記録(失敗したとき)
+        if: failure() && runner.os == 'Linux'
+        run: cat 出力/アプリP.log 出力/アプリ探.log || true
       - name: 砂場に GitHub のリポジトリを clone して、変えたものを push し、PR を作る(Linux)
         # clone と push は手元の裸のリポジトリ(file://)、PR は偽の GitHub が相手
         if: runner.os == 'Linux'
@@ -587,7 +636,7 @@ jobs:
           git -C 出力/種 push -q origin HEAD:main
           ./出力/偽Ollama 11440 > 出力/偽Ollama8.log 2>&1 &
           F=$!
-          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11440 --db 出力/GitHub作業.db --port 8100 --work 出力/作業G --sandbox-image python:3.12-slim --github-api http://127.0.0.1:11440 --github-git "file://$PWD/出力/裸" --github-repos o/r,o/empty > 出力/アプリ8.log 2>&1 &
+          GITHUB_TOKEN=試し鍵 ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11440 --db 出力/GitHub作業.db --port 8100 --work 出力/作業G --sandbox-image python:3.12-slim --github-api http://127.0.0.1:11440 --github-git "file://$PWD/出力/裸" --github-repos o/r,o/empty > 出力/アプリ8.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8100/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8100 出力/アプリ8.log
@@ -722,13 +771,20 @@ jobs:
           kill $S; sleep 3
           ! curl -s -o /dev/null http://127.0.0.1:8094/
           # 起動.sh から動かしていなければ、再起動は頼めない
-          ./出力/ohanashi-ollama --ollama http://127.0.0.1:11438 --db 出力/起動.db --port 8097 > 出力/アプリ4.log 2>&1 &
+          ./出力/ohanashi-ollama --no-searxng --ollama http://127.0.0.1:11438 --db 出力/起動.db --port 8097 > 出力/アプリ4.log 2>&1 &
           A=$!
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8097/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8097 出力/アプリ4.log
           # ログインの Cookie を、宛先のポートごとに付ける(道具/試しログイン.sh)
           curl() { command curl -b "出力/クッキー$(printf '%s\n' "$@" | sed -n 's|.*://127\.0\.0\.1:\([0-9]*\).*|\1|p' | head -1)" "$@"; }
           curl -s http://127.0.0.1:8097/api/info | grep -F '"restart":false'
+          # ⚙ でしまう検索の鍵(環境変数の鍵も SearXNG もないとき)。鍵そのものは返さない
+          curl -s http://127.0.0.1:8097/api/info | grep -F '"web":false'
+          curl -s http://127.0.0.1:8097/api/search-key | grep -x '{"set":false,"source":""}'
+          curl -s -X PUT -d '{"key":"しまう鍵"}' http://127.0.0.1:8097/api/search-key | grep -x '{"set":true,"source":"saved"}'
+          curl -s http://127.0.0.1:8097/api/info | grep -F '"web":true'
+          ! curl -s http://127.0.0.1:8097/api/search-key | grep -F 'しまう鍵'
+          curl -s -X PUT -d '{"key":""}' http://127.0.0.1:8097/api/search-key | grep -x '{"set":false,"source":""}'
           curl -s -X POST http://127.0.0.1:8097/api/restart | grep -F '起動.sh から'
           kill $A $F
       - name: 記録を出す(失敗したとき)

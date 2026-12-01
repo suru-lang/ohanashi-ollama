@@ -17,7 +17,7 @@
 - 「コードを書くときの決まり」のような、モデルに守ってほしい「📜 決まり」を名前を付けてしまっておき、⚙ で会話に付けられます(いくつでも)。決まりは答えるたびに読むので、直すと付けているすべての会話に効きます。新しい会話に最初から付ける決まりも選べます。砂場か GitHub を使う答えでは、作業フォルダのリポジトリの `OHANASHI.md`(なければ `AGENTS.md`・`CLAUDE.md`)も決まりとして読みます
 - 「🗂 記憶」: 好みや環境など、どの会話でもモデルに読ませたい「覚えていること」です。道具を使えるモデルは、話の中で自分で覚え(`remember`)、頼めば忘れます(`forget`)。⚙ で見る・足す・直す・消す・使わない、ができます
 - 考えるモデル(qwen3・deepseek-r1 など)の考えている途中の文や、砂場・GitHub の道具を使った跡は、「途中経過」にたたんで出します(押すと開きます)
-- 「💻 砂場」を押しておくと、モデルが Docker のコンテナの中でコードを書いて動かし、結果を確かめてから答えます(Docker と、道具を使えるモデルが要ります)。会話ごとに、コンテナからインターネットにつないで pip・apt を使えるようにもできます
+- 「💻 砂場」を押しておくと、モデルが Docker か Podman のコンテナの中でコードを書いて動かし、結果を確かめてから答えます(Docker か Podman と、道具を使えるモデルが要ります)。会話ごとに、コンテナからインターネットにつないで pip・apt を使えるようにもできます
 - 最後の答えを「作り直す」、失敗したら「もう一度」
 - 答えの速さ(トークン/秒)を出します
 - 「🌐 ウェブ」を押しておくと、ウェブで調べてから答えます。答えの終わりに出典が付きます(自分で動かす SearXNG か、Ollama の API キーが要ります)
@@ -46,6 +46,19 @@ kumu 実行
 
 起動したら、ブラウザで http://localhost:8080/ を開きます。画面のファイルは今のフォルダの `画面/` から読むので、このフォルダで起動してください。
 
+### Windows に入れる
+
+Windows では、インストーラー1つで用意ができるので、する 本体もターミナルも要りません。[リリース](https://github.com/suru-lang/ohanashi-ollama/releases/latest)から `ohanashi-setup-版.exe` を取ってきます(リリースより新しいものは、[Windows の流れ](https://github.com/suru-lang/ohanashi-ollama/actions/workflows/Windows.yml)の成果物 `ohanashi-setup` にあります)。
+
+1. `ohanashi-setup.exe` を動かします。今の利用者に、`%LOCALAPPDATA%\Programs\ohanashi` へ入れ(管理者は要りません)、スタートメニューに「おはなし」を足します(選べばデスクトップにも)。
+2. Ollama が入っていなければ、公式のインストーラーを取ってきて入れます。
+3. 「砂場と検索を使う」に印があり(既定)、Podman も Docker もなければ、Podman を入れます。WSL がなければ、Windows が管理者の確認を1回出し、再起動が要ります。再起動のあと、おはなしが自分で動いて続きをします。
+4. 「おはなし」でアプリが動き、はじめのアカウントの鍵を付けてブラウザを開きます。残り(モデル・砂場のイメージ・SearXNG)は、はじめる準備が案内します。
+
+会話と作業フォルダは `%LOCALAPPDATA%\ohanashi` にしまうので、入れ直しても更新しても消えません。消すときは、それらも消すかを聞きます。インストーラーにはまだ署名がないので、SmartScreen が止めることがあります。「詳細情報」→「実行」を選んでください。
+
+新しい版が出ると、⚙ に「新しい版 X があります」と出ます(起動したときと1日に1回見ます)。管理する人が「⬇ 版 X にして再起動」を押すと、アプリが新しいインストーラーを取ってきて黙って入れ、動かし直します。画面は自分で読み直します。
+
 ### 引数
 
 ```sh
@@ -62,8 +75,9 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--db ファイル` | 会話をしまう SQLite のファイル | `ohanashi.db` |
 | `--screen フォルダ` | 画面のファイルのフォルダ | `画面` |
 | `--searxng URL` | ウェブ検索に使う SearXNG | 環境変数 `SEARXNG_URL`、なければ使わない |
-| `--sandbox-image イメージ` | 砂場のコンテナのイメージ | `ohanashi-sandbox`(手元にあれば。なければ `python:3.12-slim`) |
+| `--sandbox-image イメージ` | 砂場のコンテナのイメージ | `ohanashi-sandbox`(手元で作ってあれば。なければ `ghcr.io/suru-lang/ohanashi-sandbox:latest`) |
 | `--sandbox-network ネットワーク` | 砂場のコンテナの `--network` | `none`(外につながらない) |
+| `--container-engine docker\|podman` | 砂場のコンテナを動かす命令(道でもよい) | `docker` が答えれば `docker`、なければ `podman` |
 | `--work フォルダ` | 砂場と共有する作業フォルダの親 | `作業` |
 | `--web-search URL` | ウェブ検索の API | `https://ollama.com/api/web_search` |
 | `--control フォルダ` | 起動.sh と話すフォルダ(起動.sh が付けます) | なし(画面から再起動できない) |
@@ -77,6 +91,10 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 | `--research-max-size GB` | 調べるモデルの大きさの上限(GB。指名したモデルには効かない) | なし |
 | `--no-research` | モデル帳を調べない(大きさ・能力だけ記録する) | 調べる(ウェブ検索が使えるとき) |
 | `--no-web-tools` | モデルにウェブを調べる道具(`web_search`・`web_fetch`)を渡さない | 渡す(ウェブ検索が使えて、モデルが道具を使えるとき) |
+| `--open` | 起動したら既定のブラウザで画面を開く(まだアカウントがなければ、はじめの鍵を付けて) | 開かない |
+| `--no-searxng` | ウェブ検索の設定がなくても、SearXNG のコンテナを動かさない | 動かす(Docker か Podman があるとき) |
+| `--update-from-releases` | GitHub Releases の新しい版を ⚙ に出し、画面から入れられるようにする(Windows のインストーラーのショートカットが付ける) | 見ない |
+| `--releases-url URL` | 新しい版を見る先(GitHub の `releases/latest` の形の JSON。試すときやフォークで使う) | なし(`--update-from-releases` なら suru-lang/ohanashi-ollama) |
 
 ### 起動.sh で動かす(画面から再起動・新しいコミットで更新)
 
@@ -116,6 +134,14 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 5. GitHub の鍵(`GITHUB_TOKEN`)と「🔄 最新にして再起動」とモデル帳の手直し・調べ直しは、管理する人だけが使えます
 
 ログインは 30 日続きます。合言葉を変えると、ほかの機械のログインは終わります。合言葉を忘れたときは、管理する人が「アカウント」で変えられます。
+
+### ブラウザを開く・はじめる準備
+
+`--open` を付けると、起動したときに既定のブラウザで画面を開きます(Windows は `start`、macOS は `open`、ほかは `xdg-open`)。Windows のインストーラーのショートカットが使う予定です。
+
+1. まだアカウントがなければ、`http://localhost:ポート/#setup=はじめの鍵` を開きます。ログインの画面が鍵を欄に入れ、鍵の欄を隠し、アドレスの欄から消すので、名前と合言葉を決めるだけで済みます。`#` の後ろはサーバーに送られないので、鍵は要求や記録に載りません
+2. その URL でなく画面を開いた人には、今までどおり端末の鍵が要ります。画面が鍵を見せることはしません(Tailscale Serve では、ほかの機械からも 127.0.0.1 から来るため)
+3. 会話の上の「はじめる準備」に、Ollama・モデル・砂場・ウェブ検索を並べ、そろったものに ✓ を、足りないものに用意のしかたを出します。「あとで」を押すと、足りないものの組が変わるまで出しません
 
 ### モードとモデル帳
 
@@ -248,7 +274,11 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 
 ウェブ検索には、自分で動かす [SearXNG](https://docs.searxng.org/) か、[Ollama の web 検索 API](https://docs.ollama.com/capabilities/web-search) を使います。両方あれば SearXNG を使います。どちらもないと「🌐 ウェブ」のボタンは押せません。
 
-**SearXNG**(アカウントもキーも要りません)。Docker なら次のように動かします。
+**Docker か Podman があれば、用意は要りません。** `--searxng`(`SEARXNG_URL`)も `OLLAMA_API_KEY` もなく、Docker か Podman が使えれば、アプリがコンテナ `ohanashi-searxng`(`docker.io/searxng/searxng`。この機械からだけ `http://127.0.0.1:8888` で開く)を作って動かし、それを使います。設定(JSON で答える・limiter なし)は、帳の隣の `searxng` フォルダに書きます。はじめはイメージを取ってくるので数分かかり、次からは作ったコンテナを動かすだけです。使わないときは `--no-searxng` を付けて起動します。
+
+**Docker も Podman もなければ、鍵は ⚙ で入れます。** はじめのアカウントは、⚙ の「🌐 ウェブ検索」(か、はじめる準備)に [Ollama の API キー](https://ollama.com/settings/keys)を貼れます。帳にしまって検索にだけ使い、画面には戻しません。`OLLAMA_API_KEY` があればそちらを使います。
+
+**SearXNG を自分で動かす**(アカウントもキーも要りません)。Docker なら次のように動かします。
 
 ```sh
 mkdir -p searxng
@@ -284,14 +314,14 @@ OLLAMA_API_KEY=キー kumu 実行
 
 ### 砂場でコードを動かす
 
-[Docker](https://www.docker.com/products/docker-desktop/) を動かしておくと、入力欄の横の「💻 砂場」を押せます。押して送ると、モデルに2つの道具を渡します。
+[Docker](https://www.docker.com/products/docker-desktop/) か [Podman](https://podman.io/) を動かしておくと、入力欄の横の「💻 砂場」を押せます。Docker が答えれば Docker、なければ Podman を使います(Windows と macOS では、Podman の仮想マシンが止まっていれば、アプリの起動のときに動かします)。押して送ると、モデルに2つの道具を渡します。
 
 - `run`: シェルのコマンドを動かす(1つ 120 秒まで)
 - `write_file`: ファイルを書く
 
 モデルが道具を呼ぶと、会話ごとのコンテナ(`ohanashi-ポート-会話の番号`)の中で行い、結果をモデルに返して続きを答えてもらいます(1つの答えで 30 回まで)。書いたファイルとコマンドの出力は、答えの中にそのまま出ます。コンテナの `/work` は手元の `作業/会話の番号` と同じフォルダなので、できたファイルを手元で開けます。
 
-道具を使えるモデル(qwen3 など)で使ってください。はじめて使うときはイメージを取ってくるので、先に `docker pull python:3.12-slim` しておくと待たずに済みます。コンテナは、はじめは外のネットワークにつながらないので、`pip install` や `apt-get install` はできません。使いたい会話では、⚙ の設定の「💻 砂場からインターネットにつなぐ」に印を付けます。次に砂場を使うときに、コンテナを `--network bridge` で作り直します(作業フォルダのファイルは残りますが、それまでに入れたものは消えます)。すべての会話でつなぎたいときは `--sandbox-network bridge` を付けて起動します。ほかの言語を使うなら `--sandbox-image node:22` のようにイメージを変えます。
+道具を使えるモデル(qwen3 など)で使ってください。はじめて使うときはイメージを取ってくる(既定のイメージは 1GB ほど。答えに「砂場のイメージ … を取ってきています」と出ます)ので、先に `docker pull ghcr.io/suru-lang/ohanashi-sandbox:latest`(か `podman pull …`)しておくと待たずに済みます。コンテナは、はじめは外のネットワークにつながらないので、`pip install` や `apt-get install` はできません。使いたい会話では、⚙ の設定の「💻 砂場からインターネットにつなぐ」に印を付けます。次に砂場を使うときに、コンテナを `--network bridge` で作り直します(作業フォルダのファイルは残りますが、それまでに入れたものは消えます)。すべての会話でつなぎたいときは `--sandbox-network bridge` を付けて起動します。ほかの言語を使うなら `--sandbox-image node:22` のようにイメージを変えます。
 
 コンテナは会話を消すと消えます(作業フォルダは残ります)。モデルが動かすコマンドは確かめずに行うので、作業フォルダに大事なファイルを置かないでください。
 
@@ -299,16 +329,18 @@ OLLAMA_API_KEY=キー kumu 実行
 
 #### Word・PDF・Excel・PowerPoint を作る
 
-文書を作れる砂場のイメージ `ohanashi-sandbox` を作っておくと、モデルに道具 `make_document` も渡します。「今の話を Word の報告にまとめて」「PDF にして」「この表を Excel にして」「スライドにして」と頼むと、モデルが Markdown で中身を書き、砂場の中で Word(docx)・PDF・Excel(xlsx)・PowerPoint(pptx)にします。できたファイルは答えの終わりのリンクから落とせます。
+既定の砂場のイメージは文書を作れるので、モデルに道具 `make_document` も渡します。「今の話を Word の報告にまとめて」「PDF にして」「この表を Excel にして」「スライドにして」と頼むと、モデルが Markdown で中身を書き、砂場の中で Word(docx)・PDF・Excel(xlsx)・PowerPoint(pptx)にします。できたファイルは答えの終わりのリンクから落とせます。
 
 - Excel: Markdown の表を1つずつ1枚のシートにします。シートの名前は表の前の見出しです。`1,200`・`5%`・`¥980` は数に、`=SUM(B2:B4)` のように「=」で始まる升は式になります
 - PowerPoint: `#` が表紙、`##` ごとに1枚のスライド(16:9)です。箇条書き・文・コードと、表か画像を1つ置けます
+
+イメージを自分で作るとき(`砂場/` を変えたとき)は、次のようにします。
 
 ```sh
 docker build -t ohanashi-sandbox 砂場    # 目安 1GB ほど。作ったら起動し直す
 ```
 
-イメージは `python:3.12-slim`(Debian bookworm)に、pandoc・WeasyPrint・python-docx・openpyxl・python-pptx・matplotlib と日本語のフォント(Noto CJK)を足したものです([砂場/Dockerfile](砂場/Dockerfile))。`--sandbox-image` を付けずに起動すると、`ohanashi-sandbox` があればそれを使い、「砂場: ohanashi-sandbox で、Word・PDF・Excel・PowerPoint を作れます」と出します。なければ今までどおり `python:3.12-slim` を使い、`make_document` は渡しません。[起動.sh](起動.sh) は、`砂場/` が変わったときにイメージを作り直します(Docker がなければ飛ばします)。表や図の凝った文書は、モデルが `run` で python(python-docx・openpyxl・python-pptx・matplotlib)を書いて作ることもできます。前のイメージを作ってあるときは、作り直してください(`起動.sh` なら自動で作り直します)。
+イメージは `python:3.12-slim`(Debian bookworm)に、pandoc・WeasyPrint・python-docx・openpyxl・python-pptx・matplotlib と日本語のフォント(Noto CJK)を足したものです([砂場/Dockerfile](砂場/Dockerfile))。`--sandbox-image` を付けずに起動すると、手元で作った `ohanashi-sandbox` があればそれを、なければ公開の `ghcr.io/suru-lang/ohanashi-sandbox:latest`([砂場 の流れ](.github/workflows/砂場.yml)が main で置きます)を使い、「砂場: … で、Word・PDF・Excel・PowerPoint を作れます」と出します。`--sandbox-image python:3.12-slim` のように印のないイメージでは、`make_document` は渡しません。[起動.sh](起動.sh) は、`砂場/` が変わったときにイメージを作り直します(Docker がなければ飛ばします)。表や図の凝った文書は、モデルが `run` で python(python-docx・openpyxl・python-pptx・matplotlib)を書いて作ることもできます。前のイメージを作ってあるときは、作り直してください(`起動.sh` なら自動で作り直します)。
 
 モデルが道具を使わずに「報告.docx を作成しました」と書いたときは、一度だけ道具で作るように頼み直し、それでもできなければ「⚠ ファイルはできていません」と出します。
 
@@ -420,15 +452,19 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [詰替.suru](詰替.suru) | 会話帳の会話と発言を、Ollama のライブラリの発言と依頼にする。送る量(トークン)を見積もる |
 | [ウェブ検索.suru](ウェブ検索.suru) | SearXNG か Ollama の web 検索 API で調べて、モデルに渡す指示と出典にする |
 | [ウェブ道具.suru](ウェブ道具.suru) | モデルが自分でウェブを調べる道具(`web_search`・`web_fetch`): ページを読む・HTML から文字を取り出す・ローカルの宛先を断る |
-| [砂場.suru](砂場.suru) | 砂場(Docker のコンテナ)を作り、モデルの道具の呼び出しを行う |
+| [砂場.suru](砂場.suru) | 砂場(Docker か Podman のコンテナ)を作り、モデルの道具の呼び出しを行う |
 | [作業ファイル.suru](作業ファイル.suru) | 砂場の作業フォルダのファイルを数え、答えの中でできたものを見つけ、画面から落とせるようにする |
 | [砂場/](砂場/) | 文書を作れる砂場のイメージ `ohanashi-sandbox`(`Dockerfile`、Markdown を docx・PDF・xlsx・pptx にする `文書.py`、PDF の見た目 `文書.css`) |
 | [規則.suru](規則.suru) | 会話に付けた決まりと、作業フォルダのリポジトリの決まりのファイル(`OHANASHI.md` など)を、モデルに渡す1つの指示にまとめる |
 | [GitHub道具.suru](GitHub道具.suru) | GitHub の道具(リポジトリ・ツリー・ファイル・issue を読む、issue と PR を書く)と、会話のリポジトリの許し |
 | [GitHub作業.suru](GitHub作業.suru) | 砂場の作業フォルダに clone し、変えたものを commit して push する道具(git は手元で動かす) |
 | [設定.suru](設定.suru) | 起動の引数と `OLLAMA_HOST`・`OLLAMA_API_KEY`・`SEARXNG_URL`・`GITHUB_TOKEN` |
+| [ブラウザ.suru](ブラウザ.suru) | 起動したあと、既定のブラウザで画面を開く(`--open`) |
+| [インストーラ/ohanashi.iss](インストーラ/ohanashi.iss) | Windows のインストーラー(Inno Setup)。Windows の流れが作る |
+| [検索箱.suru](検索箱.suru) | ウェブ検索の SearXNG をコンテナで動かし、⚙ で入れた Ollama の API キーをしまう |
+| [更新.suru](更新.suru) | アプリの版(`アプリ版`)と、GitHub Releases の新しい版を見て、インストーラーで入れ直す |
 | [起動.sh](起動.sh) | 作って動かし、画面から頼まれたときや新しいコミットがあるときに更新して動かし直す |
-| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`雲.js` はクラウドの API の提供元を扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
+| [画面/](画面/) | HTML・CSS・JavaScript(`書式.js` は Markdown の変換、`道.js` は `#会話/スレッド` の道、`添付.js` は画像・PDF を添えるところ、`資料.js` は資料の集まりを扱うところ、`MCP.js` は MCP サーバーを扱うところ、`雲.js` はクラウドの API の提供元を扱うところ、`頁.js` は PDF をページごとに読むところ、`通知.js` は答えが終わったときの通知の中身、`文脈.js` は文脈の長さの目盛りの中身、`声.js` は声の入力と読み上げ、`準備.js` ははじめる準備、`検索.js` はウェブ検索の鍵、`入口.html` はログイン、`アカウント.html` は合言葉とアカウントの管理) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | PDF の文を取り出す [pdf.js](https://github.com/mozilla/pdf.js)(pdfjs-dist 4.10.38 の `legacy/build/pdf.min.mjs`・`pdf.worker.min.mjs` と `cmaps/`。Apache-2.0、[LICENSE](画面/外/pdfjs/LICENSE)) |
 
 依存は [suru-lang/http](https://github.com/suru-lang/http)(HTTP・WebSocket・HTTP と HTTPS のクライアント)と [suru-lang/sqlite](https://github.com/suru-lang/sqlite) と [suru-lang/github](https://github.com/suru-lang/github)(GitHub の API)と [suru-lang/ollama](https://github.com/suru-lang/ollama)(Ollama の API)です。
@@ -448,6 +484,8 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `PUT・DELETE /api/users/番号` | 管理する人だけ。合言葉を変える `{"password":…}`(その人のログインは全部終わる)・アカウントを消す(はじめのアカウントは消せない。会話のファイルは残る) |
 | `GET /api/github/repos` | 会話に足すリポジトリの候補(鍵で使えるもの。`--github-repos` があればそれに入るものだけ) `{"repos":[…]}` |
 | `GET /api/info` | Ollama の場所と版、ウェブ検索と砂場を使えるか `{"ollama":…,"version":…,"web":真偽,"sandbox":真偽,"documents":真偽(砂場で文書を作れるか),"github":真偽,"githubRepos":[…],"githubUser":…}` |
+| `GET/POST /api/update` | 新しい版(はじめのアカウントだけ。`--update-from-releases` のとき)。GET は `{"current":…,"latest":…,"available":真偽}`(見られなければ `"error"`)、POST は新しい版のインストーラーを取ってきて黙って入れ始め、アプリを終える `{"updating":版}` |
+| `GET/PUT /api/search-key` | ⚙ で入れる Ollama の web 検索の鍵(はじめのアカウントだけ)。`PUT {"key":…}` でしまう(`""` なら消す)。答えは `{"set":真偽,"source":"searxng"\|"env"\|"saved"\|""}` で、鍵は返さない |
 | `GET /api/status` | Ollama が答えるかと、今メモリに読み込んであるモデル(Ollama の `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":バイト,"vram":GPU に載せたバイト,"expires":…}, …]}` か `{"ok":false,"error":…}`(いつも 200)。画面が答えを待つ間に聞きます |
 | `GET /api/models` | 入っているモデルの名前と、モデル帳とおすすめ `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":バイト,"family":…,"params":10億の数,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…}かnull,"notes":…,"researcher":…,"researched":時刻,"failed":真偽,"manual":真偽},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}`。☁ の提供元のモデルも `models` に足し、`catalog` では `"cloud":提供元の名前` が付く |
 | `PUT /api/models` | モデル帳を手で直す `{"name":…,"summary":…,"scores":{…},"notes":…}`(`"manual":false` なら手直しをやめて、次に調べ直す) |
@@ -545,6 +583,21 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 6. **コマンドは「プロセス」で動かす。** 標準の「プロセス」の `命令出力取得する`・`命令変換する`・`命令実行する` を使い、出力には標準エラー出力もまとめます(`(命令) 2>&1`)。前は「プロセス」と「ファイル」(http ライブラリが読み込む)が C の `fread` を違う型で宣言していていっしょに読み込めず、`system` と `/tmp` の一時ファイルで動かしていました。する 0.7.0 で直ったので(suru-lang/suru#120)、「プロセス」にしました。出力を popen で読むので一時ファイルが要らず、同じ名前の一時ファイルを2つの要求が同時に使うこともなくなりました。
 7. **ネットワークは会話ごとに選ぶ。** 会話の `network` が真なら `bridge`、偽なら `--sandbox-network` の値(既定 `none`)でコンテナを作ります。コンテナが動いていても、`docker inspect` で見たネットワークが違えば作り直します。会話帳の表に `網` の列がない(前の版で作った)ときは、起動したときに `ALTER TABLE` で足します。
 
+### Docker と Podman
+
+1. **Podman も Docker と同じに使う。** Podman はどの会社でも無料で、常駐するデーモンが要らず、Windows では WSL2(WSL が止められた PC では Hyper-V)で動きます。命令の行の書き方も同じ(`run -d --network --memory -v`・`exec -i`・`inspect -f`・`rm -f`)なので、命令の名前だけを変えます。版は `docker version --format {{.Server.Version}}` か `podman info --format {{.Version.Version}}` で読みます。
+2. **起動のときに選ぶ。** `--container-engine` があればそれ。なければ `docker` が答えれば `docker`、次に `podman`(Windows では、PATH に入る前のために `%ProgramFiles%\RedHat\Podman\podman.exe` も見ます)。Windows と macOS で Podman が答えなければ、`podman machine start` をします(仮想マシンがなければ、先に `podman machine init`)。
+3. **機はシェルを通さず、引数のリストで動かす。** 引数を1つずつ OS のシェル向けに引用する(sh は `'…'`、cmd.exe は要るときだけ `"…"`)ので、同じコードが Windows でも動きます。モデルの書いたコマンド・道・題は命令の行に載せず、標準入力で渡します(コンテナの中で `c=$(cat); exec sh -c "$c"`)。cmd.exe は `"…"` の中でも `%…%` を読み替えるからです。作業フォルダはアプリが作り、絶対の道で共有します(Windows では `C:\Users\…\作業\1:/work`)。
+4. **文書のイメージは公開する。** 砂場 の流れが main でイメージを `ghcr.io/suru-lang/ohanashi-sandbox` に置く(`:latest` と `砂場/` の木のハッシュの札)ので、使う人が 1GB を手元で作らずに済みます。はじめて使うときに機が取ってきて、画面にはその前に知らせます。
+
+### SearXNG をコンテナで
+
+1. **用意しなくても検索できる。** Windows の人は環境変数を入れたり SearXNG の設定を書いたりしにくいので、何も設定がなく、コンテナの機があれば、アプリが SearXNG を動かします。機は砂場と同じものです(「Docker と Podman」の節)。
+2. **アプリは待たない。** URL は起動のときに決め、コンテナは別のスレッドで作ります(はじめは 200MB ほど取ってくる)。SearXNG が答えるまでは、検索は知らせを出して失敗し、モデルは調べずに答えます。
+3. **設定はアプリが書く。** `use_default_settings: true`・乱数の `secret_key`・`limiter: false`・`json` の形式を書いた `settings.yml` を、帳の隣の `searxng` フォルダに置きます(イメージの既定では JSON は 403 で断られます)。もうあれば書きかえません。
+4. **この機械からだけ、IPv4 で。** 口は `127.0.0.1:8888:8080` で開きます。イメージは `::` で待つので、IPv6 のない所(WSL や一部のコンテナで見た)では起きられません。そのため `GRANIAN_HOST=0.0.0.0` を渡します。
+5. **⚙ の鍵は GitHub の鍵と同じ扱い。** はじめのアカウントの帳(表 `値`)にしまい、SearXNG も `OLLAMA_API_KEY` もないときだけ、要求ごとに読みます。`/api/search-key` は、しまってあるかだけを答えます。
+
 ### 起動.sh
 
 1. **再起動はシェルスクリプトで。** する のアプリは自分を作り直せないので、外の `起動.sh` が `git pull`・`kumu 作る`・動かし直しをします。macOS と Linux の `sh` で動きます。
@@ -641,7 +694,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 
 ### 作業フォルダのファイル
 
-1. **数えるのは手元の sh。** `find` と `stat`(GNU の `stat -c` がなければ macOS の `stat -f`)で、作業フォルダのファイルの道・大きさ・変えた時刻を読みます。コンテナがなくても(会話を消したあとでも)一覧を出せます。`.git` と、`make_document` の下書きのフォルダ `.文書` は入れません。`.git` のあるフォルダ(`github_clone` で作ったもの)は中が多いので、フォルダの名前だけを出します。500 個までです。
+1. **数えるのはアプリ。** 「ファイル」(`opendir` と `stat`。sh や `find` は使わないので Windows でも動く)で作業フォルダを歩き、ファイルの道・大きさ・変えた時刻を読みます。シンボリックリンク(実の道が違うもの)は数えません。コンテナの中で作ったリンクが、手元の別のファイルを指すことがあるからです。コンテナがなくても(会話を消したあとでも)一覧を出せます。`.git` と、`make_document` の下書きのフォルダ `.文書` は入れません。`.git` のあるフォルダ(`github_clone` で作ったもの)は中が多いので、フォルダの名前だけを出します。500 個までです。
 2. **できたファイルは、答えの前と後の一覧を比べて見つける。** 砂場を使う答えでは、始める前に一覧を読み、終わったときにもう一度読んで、新しいか、大きさか時刻が変わったファイルを `{"files":…}` で画面に送ります。`run`・`write_file`・`make_document` のどれで作っても同じに見つかります。
 3. **リンクは答えといっしょに保存し、モデルには送らない。** 画面は `files` を受け取ったら、答えの終わりに「📄 [名前](道)(大きさ)」の行を足して保存します。道具の跡と同じく、「📄 」で始まる行は次にモデルへ送るときに除きます。
 4. **配るのは suru-lang/http の `前置付配信する`。** その会話の作業フォルダの中だけを配ります。「..」「.」「\」、`%00`、フォルダの外を指すシンボリックリンクは 403、「.」で始まる名前は 404 です。
@@ -652,7 +705,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 1. **文書は砂場で作る。** サーバーは pandoc などを持たず、Markdown をコンテナの `/work/.文書/元.md` に書いて、コンテナの中の `/opt/ohanashi/文書.py` で変えます。手元を汚さず、モデルの書いたものを手元で動かしません。
 2. **道具は1つ、モデルは Markdown を書くだけ。** `make_document`(`format`: `pdf`・`docx`・`xlsx`・`pptx`、`path`、`markdown`、`title`)です。小さいモデルでも python-docx のコードを書かずに作れます。`path` を省くと `出力/題.拡張子` にします。`/work` の外や「.」で始まる名前は断ります。結果は「📄 出力/報告.pdf を作りました(3 ページ・48KB)」です。
 3. **docx は pandoc の既定、PDF は pandoc → HTML → WeasyPrint。** 日本語のフォントと CSS([砂場/文書.css](砂場/文書.css)。A4、表の罫線、ページ番号)が使えます。LaTeX と LibreOffice は大きいので入れていません。
-4. **文書を作れるイメージかは、イメージの印で見る。** `砂場/Dockerfile` に `LABEL ohanashi.documents="1"` を付け、起動のときに `docker image inspect` で見ます。印があれば `make_document` を渡し、案内にも「Word や PDF を頼まれたら make_document を使う」と書きます。`--sandbox-image` を付けなければ、`ohanashi-sandbox` があればそれを使います。
+4. **文書を作れるイメージかは、イメージの印で見る。** `砂場/Dockerfile` に `LABEL ohanashi.documents="1"` を付け、起動のときに `docker image inspect` で見ます。印があれば `make_document` を渡し、案内にも「Word や PDF を頼まれたら make_document を使う」と書きます。`--sandbox-image` を付けなければ、`ohanashi-sandbox` があればそれを、なければ公開のイメージを使います。公開のイメージは、まだ取ってきていなくても文書を作れるとします。
 5. **版は固定する。** 元のイメージは `python:3.12-slim-bookworm`、pip で入れるもの(WeasyPrint 62.3 と、それに合う pydyf 0.11.0 など)は版を書きます。pandoc とフォントは Debian bookworm のものです。
 6. **作ったと書いただけなら、一度だけ頼み直す。** 答えに「作成しました」「作りました」「ダウンロード」などと、`.docx`・`.pdf` などの名前があるのに、その答えの中で作業フォルダにファイルができていなければ、GitHub の push・PR と同じく、道具で作るように頼み直します。それでもできなければ「⚠ ファイルはできていません」と出します。前の答えでできたファイル(「📄 」の行にある名前)を、また書いても知らせません。
 7. **できたファイルは添付にしない。** 作業フォルダにあれば十分なので、会話の添付(画像・PDF を読ませるもの)には入れません。モデルに読ませたいときは、落として 📎 で添えます。
@@ -763,6 +816,14 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 3. **声は入力欄に書くだけで、送らない。** 聞き違いを直してから送れるようにです。
 4. **読み上げは短く区切って渡す。** 長い文を一度に渡すと途中で止まるブラウザがあるので、文の切れ目で 200 字までにまとめて、順に読ませます。
 
+### Releases から更新する
+
+1. **Windows で入れた人は ⚙ から更新する。** インストーラーで入れた人には `git` も `起動.sh` もないので、アプリが GitHub Releases の `releases/latest` を見て、新しい版を ⚙ に出します。`起動.sh` で動かすやり方は今のままです。
+2. **リリースはタグで作る。** `v` で始まるタグ(`v0.2.0` など)を push すると、Windows の流れが zip と `ohanashi-setup-0.2.0.exe` を付けた GitHub Release を作ります。`更新.suru` の `アプリ版` と `組.suru` の `版` がタグと合わなければ止まるので、タグの前に両方を上げます。
+3. **入れ直しはインストーラーに任せる。** 動いている exe は自分を書きかえられないので、アプリはインストーラーを `%TEMP%` に取ってきて(Windows の `curl.exe`)、`/VERYSILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /relaunch=1` で待たずに始め、2秒後に自分で終わります。インストーラーはアプリを閉じてから入れ、`/relaunch=1` のときは、ショートカットと同じ引数(`--open` なし)で動かし直します。Ollama と Podman はもう入っているので取ってきません。
+4. **版は数の並びで比べる。** `v` と `-` より後ろを除いて `.` で分け、数として前から比べます(`0.10.0` は `0.9.3` より新しい)。
+5. **管理する人だけ。** `/api/update` は `/api/restart` と同じく、はじめのアカウントだけが使えます。見るのは画面が起動したときと1日に1回なので、GitHub の API の回数の制限(1時間に60回)に届きません。
+
 ### 雲
 
 1. **はじめは使わない。** クラウドの API は、管理する人が提供元を足したときだけ使います。おはなしは手元で動くことが前提なので、足すまでは何も外へ出ません。
@@ -791,6 +852,14 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 - 声: 手元の音声モデル(whisper)で声を文字にして、声を外へ出さない。読む声と速さを選ぶ
 - クラウド: 提供元ごとの文脈の長さと能力を書けるようにする、使ったトークンを人ごとに数える、Anthropic などの OpenAI 互換でない API
 - ログイン: Tailscale Serve の身元(`Tailscale-User-Login`)で合言葉を省く、管理する人を増やす、人ごとの GitHub の鍵
+
+## コード署名の決まり
+
+Windows のリリースのファイル(`ohanashi-ollama.exe` と `ohanashi-setup-版.exe`)には署名をします。無料のコード署名は [SignPath.io](https://signpath.io)、証明書は [SignPath Foundation](https://signpath.org) によるものです(申し込み中です。認められるまでは、リリースに署名はありません)。
+
+- **署名するもの:** このリポジトリから、GitHub が用意する機械の上で、[Windows の流れ](.github/workflows/Windows.yml)が `v*` のタグで作ったものだけです。個人の PC で作ったものには署名しません。インストーラーは Ollama と Podman を公式のサイトから取ってきます。それらは、それぞれの作り手が署名したもので、私たちの署名ではありません。
+- **役割:** コミットとレビューは [suru-lang](https://github.com/suru-lang) organization の人がし、変更はすべて pull request を通します。署名の頼みは、ひとつずつ保守する人([sugarsweetrobotics](https://github.com/sugarsweetrobotics))が承認します。
+- **プライバシー:** このプログラムは、使う人が設定したり頼んだりしない限り、ほかのネットワークの機械に情報を送りません。話す相手は、使う人の Ollama、ウェブ検索(使う人の SearXNG か、使う人の鍵での Ollama の web 検索 API。ウェブ検索を入れたときか、モデル帳を調べるときだけ)、GitHub(使う人の鍵があるときと、インストーラーで入れたものが `api.github.com` で新しいリリースを見るとき)、同じ機械のコンテナの機です。会話は手元の帳にしまいます。
 
 ## ライセンス
 
