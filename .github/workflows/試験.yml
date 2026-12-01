@@ -588,6 +588,28 @@ jobs:
           grep -F '{"notice":"⚠ モデルがファイルを作ったと書きましたが、作業フォルダにファイルができていないので、道具で作るように頼み直しています…"}' 出力/ふり答え
           grep -F '"content":"すみません、まだ作っていません"' 出力/ふり答え
           ! grep -F 'ファイルはできていません' 出力/ふり答え
+          # 作業役: 会話に作業役を決めると、会話のモデル(計画役)に delegate_task を渡す。作業役には作業札だけを渡し(答えの文は画面に流さない)、
+          # 終わったら、サーバーが完了条件と差分を砂場で動かして計画役に返す(偽の Ollama はそれをおうむ返しする)
+          curl -s $B/api/conversations/1/worker | grep -Fx '{"worker":""}'
+          curl -s -X PUT -d '{"worker":" 偽-大 "}' $B/api/conversations/1/worker | grep -Fx '{"worker":"偽-大"}'
+          curl -s $B/api/conversations/9/worker | grep -F 'その会話はありません'
+          curl -s -X POST -d '{"role":"user","content":"任せて"}' $B/api/conversations/1/messages > /dev/null
+          curl -s -X POST -d '{"conversation":1,"code":true}' $B/api/chat | tee 出力/委任答え
+          grep -F '{"running":"🔧 作業役(偽-大)に任せています: コードを書いて、hello.py で挨拶を出す"}' 出力/委任答え
+          grep -F '{"running":"🔧 作業役: 📝 hello.py"}' 出力/委任答え
+          grep -F '{"running":"🔧 作業役: $ python hello.py"}' 出力/委任答え
+          grep -F '"summary":"🔧 作業役 偽-大: コードを書いて、hello.py で挨拶を出す → ✅ 完了条件が通りました"' 出力/委任答え
+          grep -F -- '- 完了条件 `python hello.py | grep こんにちは`: 通りました(終了コード 0)' 出力/委任答え
+          grep -F -- '- 使った手数: 2 / 4' 出力/委任答え
+          grep -F '(git のリポジトリではないので、差分は出せません)' 出力/委任答え
+          ! grep -F '"content":"動"' 出力/委任答え
+          # /work の外の道は、作業役に渡さずに断る
+          curl -s -X POST -d '{"role":"user","content":"外に任せて"}' $B/api/conversations/1/messages > /dev/null
+          curl -s -X POST -d '{"conversation":1,"code":true}' $B/api/chat | grep -F '{"tool":{"name":"delegate_task","summary":"🔧 dir と files は /work の中の道にしてください(.. は使えません)。"}}'
+          # 作業役を外すと delegate_task は渡さない(偽の Ollama は道具を呼ばずにおうむ返しする)
+          curl -s -X PUT -d '{"worker":""}' $B/api/conversations/1/worker | grep -Fx '{"worker":""}'
+          curl -s -X POST -d '{"role":"user","content":"任せて"}' $B/api/conversations/1/messages > /dev/null
+          curl -s -X POST -d '{"conversation":1,"code":true}' $B/api/chat | grep -c delegate_task | grep -x 0
           # 会話を消すとコンテナも消える
           curl -s -X DELETE $B/api/conversations/1 | grep -F '{"deleted":true}'
           ! docker ps -a --format '{{.Names}}' | grep -x ohanashi-8092-1

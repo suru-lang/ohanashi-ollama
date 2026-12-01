@@ -463,6 +463,7 @@ function 表示し直す() {
   下へ();
   本文に印付け();
   文脈読込();
+  作業役読込();
 }
 
 function 下へ() { 会話欄.scrollTop = 会話欄.scrollHeight; }
@@ -584,9 +585,9 @@ function 柵閉じ(文) {
   return 数 % 2 ? 文 + "\n```" : 文;
 }
 
-// 跡に要約(summary)だけを書く道具: GitHub・ウェブ・記憶
+// 跡に要約(summary)を書く道具: GitHub・ウェブ・記憶・作業役(delegate_task は計画役に返した文も添える)
 function 要約道具である(名) {
-  return /^(github|web)_/.test(名 || "") || 名 === "remember" || 名 === "forget" || 名 === "search_documents" || /^mcp\d+_/.test(名 || "");
+  return /^(github|web)_/.test(名 || "") || 名 === "remember" || 名 === "delegate_task" || 名 === "forget" || 名 === "search_documents" || /^mcp\d+_/.test(名 || "");
 }
 
 function 道具跡文(t) {
@@ -600,6 +601,7 @@ function 道具跡文(t) {
     const 言語 = 拡張子言語[(t.path || "").split(".").pop()] || "";
     return `\n\n📝 \`${t.path}\`(${t.output})\n\n${囲}${言語}\n${(t.content || "").replace(/\n$/, "")}\n${囲}\n\n`;
   }
+  if (t.name === "delegate_task" && t.output) return `\n\n${t.summary || t.name}\n\n${囲}text\n${t.output.replace(/\n$/, "")}\n${囲}\n\n`;
   if (要約道具である(t.name)) return `\n\n${t.summary || t.name}\n\n`;
   if (t.name === "make_document") return `\n\n${t.code ? "⚠ " : ""}${t.output || ""}\n\n`;
   return `\n\n${t.name}: ${t.output || ""}\n\n`;
@@ -912,6 +914,30 @@ function 文脈選択表示() {
   $("文脈案内").textContent = "長くすると前の発言まで読めますが、メモリを多く使い、答えはじめるまで遅くなります(変えると Ollama がモデルを読み込み直します)。"
     + (最大 ? `このモデルの上限は ${文脈.数表示(最大)} です。` : "");
 }
+
+// --- 作業役 ---
+// 会話のモデル(計画役)が delegate_task で小さな作業を任せるモデル。会話ごとに /api/conversations/番号/worker にしまう(「」なら任せない)
+
+async function 作業役読込() {
+  const 番号 = 今 && 今.id;
+  $("作業役行").hidden = !番号;
+  if (!番号) return;
+  let 名 = "";
+  try { 名 = (await API(`conversations/${番号}/worker`)).worker || ""; } catch { /* 出さない */ }
+  if ((今 && 今.id) !== 番号) return; // 読んでいる間にほかの会話を開いた
+  const 欄 = $("作業役");
+  const 名群 = [...モデル群];
+  if (名 && !名群.includes(名)) 名群.unshift(名);
+  欄.replaceChildren(Object.assign(document.createElement("option"), { value: "", textContent: "なし(任せない)" }),
+    ...名群.map((m) => Object.assign(document.createElement("option"), { value: m, textContent: モデル群.includes(m) ? m : `${m}(ありません)` })));
+  欄.value = 名;
+}
+
+$("作業役").addEventListener("change", async () => {
+  if (!今) return;
+  try { await API(`conversations/${今.id}/worker`, "PUT", { worker: $("作業役").value }); }
+  catch (e) { 知らせる(`作業役を保存できませんでした(${e.message})`); }
+});
 
 // 答え(途中経過を除く)を会話のメモの終わりに足して保存し、⚙ を開いて見せる
 async function メモに足す(el) {

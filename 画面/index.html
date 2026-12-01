@@ -80,6 +80,10 @@
       <label class="並び">📏 文脈の長さ(num_ctx) <select id="文脈長" aria-label="文脈の長さ"></select></label>
       <span id="文脈案内" class="淡 小字"></span>
     </div>
+    <div class="行" id="作業役行" hidden>
+      <label class="並び">🔧 作業役 <select id="作業役" aria-label="作業役"></select></label>
+      <span class="淡 小字">選ぶと、💻 砂場を使う答えで、会話のモデル(計画役)が小さな作業を道具 delegate_task でこのモデルに任せられます。作業役にはこの会話を見せず、計画役が書いた作業札とファイルだけを渡します。終わったら、サーバーが完了条件と差分を確かめて計画役に返します。</span>
+    </div>
     <div class="行" id="書出欄" hidden>
       <span class="並び">⬇ 書き出す
         <button id="書出MD" type="button" class="小" title="この会話を Markdown のファイルにして落とします">Markdown</button>

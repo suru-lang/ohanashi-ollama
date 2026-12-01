@@ -25,6 +25,7 @@
 #                       道具に web_search があれば、「調べて」で「天気」の web_search を、「ページも読んで」なら検索の結果のあとに
 #                       web_fetch(http://127.0.0.1:11435/api/version。断られる)を呼ぶ道具の呼び出しを返す
 #                       道具に make_document があれば、「Word にして」で 出力/報告.docx、「PDF にして」で題「四半期の報告」の PDF、「外に作って」で ../外.docx(断られる)、「Excel にして」で 出力/売上.xlsx、「スライドにして」で 出力/紹介.pptx を作る道具の呼び出しを返す。
+#                       「任せて」で delegate_task(「外に任せて」なら /work の外の dir で。作業役は「コード」を含む札を受け取って hello.py を書いて動かす)、
 #                       「ファイルを書いて」で write_file の 出力/a (1).txt、「作ったふりをして」で道具を使わずに「報告.docx を作成しました」と答える
 #                       (ファイルができていないと頼み直されたら、「言い張って」なら、また作ったと答え、make_document があれば作る)
 #   GET  /user・/repos/o/r/… … GitHub の API の代わり(--github-api でここを指す)。/user は Authorization が「Bearer 試し鍵」でなければ 401
@@ -140,6 +141,8 @@ j を 書番にする とは
   もし 役 = 「tool」 かつ 内容 が 「The push did not happen」 を 含有である かつ 発言文 が 「押し直しを試して」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"push しました"},"done":false}」
   そうでなければ もし 役 = 「tool」 かつ 内容 が 「をウェブで検索した結果です」 を 含有である かつ 発言文 が 「ページも読んで」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"web_fetch","arguments":{"url":"http://127.0.0.1:11435/api/version"}}}]},"done":false}」
   そうでなければ もし 役 ≠ 「user」 ならば 「」
+  そうでなければ もし 道具文 が 「"name":"delegate_task"」 を 含有である かつ 内容 が 「外に任せて」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"delegate_task","arguments":{"goal":"外を見る","dir":"../etc","check":"true"}}}]},"done":false}」
+  そうでなければ もし 道具文 が 「"name":"delegate_task"」 を 含有である かつ 内容 が 「任せて」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"delegate_task","arguments":{"goal":"コードを書いて、hello.py で挨拶を出す","files":["hello.py"],"check":"python hello.py | grep こんにちは","max_steps":4}}}]},"done":false}」
   そうでなければ もし 道具文 が 「"name":"remember"」 を 含有である かつ 内容 が 「覚えて」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"remember","arguments":{"fact":"好きな色は青"}}}]},"done":false}」
   そうでなければ もし 道具文 が 「"name":"mcp1_add_note"」 を 含有である かつ 内容 が 「MCP でメモ」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"mcp1_add_note","arguments":{"note":"牛乳"}}}]},"done":false}」
   そうでなければ もし 道具文 が 「"name":"mcp1_echo"」 を 含有である かつ 内容 が 「MCP で」 を 含有である ならば 「{"model":"偽","message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"mcp1_echo","arguments":{"text":"やあ"}}}]},"done":false}」
