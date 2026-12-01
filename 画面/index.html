@@ -80,9 +80,12 @@
       <label class="並び">📏 文脈の長さ(num_ctx) <select id="文脈長" aria-label="文脈の長さ"></select></label>
       <span id="文脈案内" class="淡 小字"></span>
     </div>
-    <div class="行" id="作業役行" hidden>
-      <label class="並び">🔧 作業役 <select id="作業役" aria-label="作業役"></select></label>
-      <span class="淡 小字">選ぶと、💻 砂場を使う答えで、会話のモデル(計画役)が小さな作業を道具 delegate_task でこのモデルに任せられます。作業役にはこの会話を見せず、計画役が書いた作業札とファイルだけを渡します。終わったら、サーバーが完了条件と差分を確かめて計画役に返します。</span>
+    <div id="役割欄" hidden>
+      <span class="並び">🧭 役割(上から順に、☁ の上限の内の最初のモデルを使います)</span>
+      <div class="行 役割行" data-役="workers"><span class="役名" title="💻 砂場を使う答えで、会話のモデル(計画役)が小さな作業を delegate_task で任せるモデル。作業役には会話を見せず、作業札とファイルだけを渡します">🔧 作業役</span> <span class="役群"></span></div>
+      <div class="行 役割行" data-役="reviewers"><span class="役名" title="作業役が終えたあと、作業札・完了条件の結果・差分を見て判定するモデル。判定は計画役に返します">🔎 確認役</span> <span class="役群"></span></div>
+      <div class="行 役割行" data-役="fallbacks"><span class="役名" title="会話の ☁ のモデルが上限に届いたときに、代わりに答えるモデル">🔁 計画役の代わり</span> <span class="役群"></span></div>
+      <span class="淡 小字">作業役を決めると、計画役は小さな作業を任せられます。作業役が終えたら、サーバーが完了条件と差分を確かめ、確認役がいれば判定させて、計画役に返します。</span>
     </div>
     <div class="行" id="書出欄" hidden>
       <span class="並び">⬇ 書き出す

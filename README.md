@@ -272,15 +272,18 @@ Under ⚙, "☁ クラウドの API" ("cloud APIs") holds OpenAI-compatible APIs
 - Thinking (`reasoning_content`), tool calls and images are sent and received in the OpenAI-compatible form. The conversation's temperature is passed, but the context length (`num_ctx`) is not
 - The number of tokens used is shown under the answer if the provider returns `usage`
 - **Cost meter and monthly budget.** An admin can set, per provider, the price per million input and output tokens (USD) and a monthly budget with "値段・上限" ("prices and budget") under ⚙ → "☁ クラウドの API". Each answer adds its tokens to the provider's usage for the month (in the local time of the machine running ohanashi), and the answer shows "☁ 約 $…" ("about $…") with the month's total. At 80% of the budget a warning is shown, and once the budget is used up, new answers with that provider's models stop with an error until the next month or until the budget is raised. With a price of 0 only tokens are counted; with a budget of 0 there is no limit
+- **Weekly and 5-hour budgets.** Besides the monthly budget, a budget for the past 7 days and for the past 5 hours can be set the same way (useful for plans with short windows). Each is checked against the cost of the answers in that window
+- **Switching models by budget.** In ⚙ → "🧭 役割" ("roles"), "🔁 計画役の代わり" ("planner fallbacks") lists models to answer with when the conversation's ☁ model is over a budget. The first one under its budgets answers, and a note above the answer says so
 
 ### Handing small tasks to a worker model
 
 In a conversation that uses the sandbox, the conversation's model (the planner) can hand small, self-contained coding tasks to another model (the worker) with the tool `delegate_task`. For example, a ☁ model plans and reviews, and a local Ollama model writes the code.
 
-1. Under ⚙, choose a model in "🔧 作業役" ("worker"). It can be an Ollama model or a ☁ model. "なし" ("none") turns it off
+1. Under ⚙ → "🧭 役割" ("roles"), add one or more models to "🔧 作業役" ("worker"). They can be Ollama or ☁ models. The first one under its budgets is used for each task, so a ☁ worker over budget is skipped for the next one. Remove them all to turn it off
 2. Ask with "💻 砂場" ("sandbox") pressed. The planner writes a task card: the goal, what the worker must know (context), the files to read or change, and a check command that exits with 0 when the task is done
 3. The worker gets only the card and the current content of the files, not the conversation. It works in the sandbox with `run` and `write_file`, up to `max_steps` tool calls (default 15, at most 30). The page shows "🔧 作業役: …" ("worker: …") for each of them
-4. When the worker stops, the server runs the check and `git diff` in the sandbox and returns the exit code, the output, the diff and the worker's note to the planner, which reviews them and hands over a fix or fixes it itself
+4. When the worker stops, the server runs the check and `git diff` in the sandbox. If "🔎 確認役" ("reviewer") has models, the first one under its budgets reads the card, the check result and the diff, and answers with a verdict (OK or needs changes, with notes)
+5. The server returns the exit code, the output, the diff, the worker's note and the reviewer's verdict to the planner, which hands over a fix or fixes it itself
 
 - If the files are larger than 24,000 characters in total, the card is not given to the worker, and the planner is asked to split the task
 - `dir` and `files` must stay under `/work`
@@ -463,8 +466,8 @@ The fake OpenAI-compatible API ([道具/偽OpenAI.suru](道具/偽OpenAI.suru), 
 | [書出.suru](書出.suru) | Exports conversations and threads as Markdown and JSON |
 | [記憶.suru](記憶.suru) | Stores memory across conversations, and turns it into text for the instructions and the tools `remember` and `forget` |
 | [MCP.suru](MCP.suru) | The MCP client (Streamable HTTP): storing servers, connecting, listing and calling tools, and turning them into tools for the model |
-| [雲.suru](雲.suru) | Cloud APIs (OpenAI-compatible): storing providers, listing models, sending Ollama-library requests to `/chat/completions` and turning the streamed answer into Ollama notifications, recording usage per month and checking the budget |
-| [委任.suru](委任.suru) | `delegate_task`: the conversation's worker model, the tool definition, turning a call into a task card, the scripts that read the files and run the check and `git diff`, and the text returned to the planner |
+| [雲.suru](雲.suru) | Cloud APIs (OpenAI-compatible): storing providers, listing models, sending Ollama-library requests to `/chat/completions` and turning the streamed answer into Ollama notifications, recording usage per month and per answer, and checking the monthly, weekly and 5-hour budgets |
+| [委任.suru](委任.suru) | `delegate_task`: the conversation's roles (worker, reviewer, planner fallback), the tool definition, turning a call into a task card, the scripts that read the files and run the check and `git diff`, the reviewer's prompt and verdict, and the text returned to the planner |
 | [資料.suru](資料.suru) | Document collections: cutting text into pieces, storing embeddings, searching by cosine similarity, and the tool `search_documents` |
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library, and estimates the amount (tokens) sent |
 | [ウェブ検索.suru](ウェブ検索.suru) | Searches with SearXNG or Ollama's web search API and makes instructions and sources for the model |
@@ -526,8 +529,9 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `PUT・DELETE /api/mcp/NUMBER` | Change a server (only the items in the body); delete it (admins only; returns the list) |
 | `POST /api/mcp/NUMBER/test` | Connect to the server and return the tools given to the model `{"tools":[{"name":…,"description":…}, …]}` (admins only; 502 if it can't connect) |
 | `GET・PUT /api/conversations/NUMBER/mcp` | The MCP servers used in the conversation (in the shape of the list); choose again `{"servers":[numbers, …]}` |
-| `GET・PUT /api/conversations/NUMBER/worker` | The conversation's worker model for `delegate_task` `{"worker":model name}` (`""` turns it off) |
-| `GET・POST /api/providers` | The list of ☁ cloud API providers `[{"id":…,"name":…,"url":…,"token":whether it has a key,"models":[…],"prices":{"input":USD per million tokens,"output":…},"budget":monthly USD (0 = none),"usage":{"input":tokens this month,"output":…,"usd":…}}, …]` (the key itself is never returned); add one `{"name":…,"url":…,"token":…,"models":[…],"prices":{…},"budget":…}` (admins only; names can't contain `/` or `☁`; returns the list) |
+| `GET・PUT /api/conversations/NUMBER/roles` | The conversation's roles `{"workers":[…],"reviewers":[…],"fallbacks":[…]}`: candidate models for the worker, the reviewer and the planner's fallback. The first one under its budgets is used. `PUT` changes only the fields in the body |
+| `GET・PUT /api/conversations/NUMBER/worker` | The first worker candidate `{"worker":model name}`; `PUT` makes it the only candidate (`""` turns it off) |
+| `GET・POST /api/providers` | The list of ☁ cloud API providers `[{"id":…,"name":…,"url":…,"token":whether it has a key,"models":[…],"prices":{"input":USD per million tokens,"output":…},"budget":monthly USD (0 = none),"budget_week":USD for the past 7 days,"budget_5h":USD for the past 5 hours,"usage":{"input":tokens this month,"output":…,"usd":…,"usd_week":…,"usd_5h":…}}, …]` (the key itself is never returned); add one `{"name":…,"url":…,"token":…,"models":[…],"prices":{…},"budget":…,"budget_week":…,"budget_5h":…}` (admins only; names can't contain `/` or `☁`; returns the list) |
 | `PUT・DELETE /api/providers/NUMBER` | Change a provider (only the fields in the body) or delete it (admins only; returns the list) |
 | `POST /api/providers/NUMBER/test` | Connect to the provider and return the usable models `{"models":["☁NAME/MODEL", …]}` (admins only; 502 if it can't connect) |
 | `GET・PUT・DELETE /api/rules/NUMBER` | Read the rule `{"id":…,"name":…,"content":…,"default":bool,"scene":…}`; change it (only the items in the body); delete it (it is detached from conversations) |
@@ -858,7 +862,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 ### Cost meter
 
 1. **Prices are typed in by an admin.** OpenAI-compatible APIs don't tell the price, and prices change, so they aren't built in. The cost is computed from the `usage` tokens the provider returns.
-2. **The budget is per provider per month.** Months are counted in the local time of the machine running ohanashi. Weekly or hourly windows (like subscription limits) and budgets per person are left for later.
+2. **The budget is per provider per month.** Months are counted in the local time of the machine running ohanashi. Weekly and 5-hour windows are in "Roles and budget windows"; budgets per person are left for later.
 3. **The check is before the answer.** An answer that starts under the budget is finished even if it goes over, so one answer can go past the budget a little.
 4. **Usage is kept in the shared database.** The table `雲使用` holds the tokens per provider and month; deleting a provider leaves its rows.
 
@@ -867,8 +871,16 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 1. **The worker doesn't see the conversation.** It gets only the task card the planner writes and the files the server reads, so the card has to stand on its own. This keeps the worker's context small, which matters for small local models.
 2. **The server checks the result, not the worker.** After the worker stops, the server runs the check command and `git diff` without a model, and the planner reviews those. The worker's own note is passed along but not trusted.
 3. **The worker loop is a nested loop in the server.** It reuses the routing of ☁ and Ollama models, the sandbox tools and the cost meter. The worker's text is not streamed to the page; only its tool calls are shown.
-4. **One worker per conversation.** It is stored in the user's database (table `委任設定`). Choosing a worker per task, a reviewer model and switching models by the budget are left for later.
+4. **Workers are chosen per conversation.** They are stored in the user's database (table `委任設定`). The reviewer and switching by budget are in "Roles and budget windows"; choosing a worker per task is left for later.
 5. **Limits are fixed numbers.** 24,000 characters of files, 15 tool calls by default (at most 30), 300 seconds for the check, and 2,000 / 6,000 / 1,500 characters of output, diff and note returned to the planner.
+
+### Roles and budget windows
+
+1. **Each role is a list of candidates.** The worker, the reviewer and the planner's fallback are each an ordered list of models, stored per conversation. The first one under all its budgets is used; models that aren't ☁ always are.
+2. **Switching happens only at boundaries.** The planner is chosen when an answer starts, and the worker and the reviewer when a task card is handed over. A model is never switched in the middle of an answer or a task.
+3. **Windows are rolling.** "Past 7 days" and "past 5 hours" are counted from now, from a log of each answer (table `雲記録`, kept for 8 days). They don't follow a provider's own reset times.
+4. **The reviewer only reads.** It gets the card, the check result and the diff, no tools and not the conversation, and is asked for JSON `{"ok":…,"notes":…}`. If the answer isn't JSON, its text is passed to the planner as it is. The reviewer doesn't block anything; the planner decides.
+5. **Escalation is left to the planner.** When the check fails, the planner sees it and can hand the task again or do it itself. Moving to a stronger worker automatically after failures is left for later.
 
 ## Future candidates
 
@@ -886,8 +898,8 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 - Documents: mix in keyword search (SQLite FTS5), read scanned pages with OCR, a vector index for large collections
 - MCP: run stdio servers in the sandbox, confirm before using tools that change things, use the servers' resources and prompts too
 - Voice: turn voice into text with a local speech model (whisper) so it never leaves the machine; choose the reading voice and speed
-- Cloud: set the context length and capabilities per provider, count tokens used per person, APIs that aren't OpenAI-compatible (such as Anthropic, which would also allow prompt caching), weekly and 5-hour budget windows
-- Worker: a reviewer model that checks the diff, moving to a cheaper model when a provider's budget runs out, several tasks with dependencies, choosing the worker per task
+- Cloud: set the context length and capabilities per provider, count tokens used per person, APIs that aren't OpenAI-compatible (such as Anthropic, which would also allow prompt caching), windows that follow a provider's own reset times
+- Worker: moving to a stronger worker after failed checks, several tasks with dependencies, choosing the worker per task
 - Login: skip the password with the Tailscale Serve identity (`Tailscale-User-Login`), more than one administrator, per-person GitHub tokens
 
 ## Code signing policy

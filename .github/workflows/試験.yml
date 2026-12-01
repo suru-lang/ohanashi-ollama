@@ -350,7 +350,7 @@ jobs:
           # ☁ クラウドの API(本文に別のポートの URL があるので $B を先に書く): 管理する人が OpenAI 互換の提供元を足すと、モデルが「☁提供元/モデル」で並ぶ。鍵は返さない
           curl -s $B/api/providers | grep -Fx '[]'
           curl -s $B/api/providers -X POST -d '{"name":"a/b","url":"http://127.0.0.1:11447/v1"}' | grep -F '名前に / と ☁ は使えません'
-          curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1/chat/completions","token":"違う"}' | grep -Fx '[{"id":1,"name":"偽","url":"http://127.0.0.1:11447/v1","token":true,"models":[],"prices":{"input":0,"output":0},"budget":0,"usage":{"input":0,"output":0,"usd":0}}]'
+          curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1/chat/completions","token":"違う"}' | grep -Fx '[{"id":1,"name":"偽","url":"http://127.0.0.1:11447/v1","token":true,"models":[],"prices":{"input":0,"output":0},"budget":0,"budget_week":0,"budget_5h":0,"usage":{"input":0,"output":0,"usd":0,"usd_week":0,"usd_5h":0}}]'
           curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1"}' | grep -F '同じ名前の提供元があります'
           curl -s -X POST $B/api/providers/1/test | grep -F '断られました(401)。鍵を確かめてください: bad key'
           curl -s -X PUT -d '{"token":"雲鍵"}' $B/api/providers/1 > /dev/null
@@ -374,12 +374,25 @@ jobs:
           P2=$(sed -n 's/.*"prompt":\([0-9]*\).*/\1/p' 出力/雲答え2 | head -1)
           curl -s $B/api/providers | tee 出力/雲提供元
           grep -F "\"usage\":{\"input\":$((P1 + P2)),\"output\":14,\"usd\":" 出力/雲提供元
-          U=$(sed -n 's/.*"usd":\([0-9.e+-]*\)}.*/\1/p' 出力/雲提供元)
+          U=$(sed -n 's/.*"usd":\([0-9.e+-]*\)[,}].*/\1/p' 出力/雲提供元)
           awk -v u="$U" -v p="$P2" 'BEGIN { e = (p * 2 + 7 * 10) / 1000000; exit !(u - e < 1e-12 && e - u < 1e-12) }'
           # 月の上限に届いていれば送らずに断る(上限を上げれば、また答える)
           curl -s -X PUT -d '{"budget":0.00005}' $B/api/providers/1 | grep -F '"budget":5e-05,'
-          curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F '{"error":"☁ 偽 の今月の予算($0.00)を使い切りました'
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F '{"error":"☁ 偽 の今月の予算($0.000050)を使い切りました'
           curl -s -X PUT -d '{"budget":0}' $B/api/providers/1 > /dev/null
+          # 過去 7 日・過去 5 時間の上限も同じ(どちらも答えの1回ごとの記録から足す)
+          curl -s $B/api/providers | grep -F "\"usd_week\":$U,\"usd_5h\":$U}"
+          curl -s -X PUT -d '{"budget_5h":0.00001,"budget_week":-1}' $B/api/providers/1 | grep -F '"budget_week":0,"budget_5h":1e-05,'
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F '{"error":"☁ 偽 の過去 5 時間の上限($0.000010)に届きました'
+          # 会話に計画役の代わりの候補があれば、上限の内の最初のもので答える(☁偽 も上限なので、Ollama の 偽)
+          curl -s $B/api/conversations/1/roles | grep -Fx '{"workers":[],"reviewers":[],"fallbacks":[]}'
+          curl -s -X PUT -d '{"fallbacks":["☁偽/gpt-偽"," 偽 ","偽"]}' $B/api/conversations/1/roles | grep -Fx '{"workers":[],"reviewers":[],"fallbacks":["☁偽/gpt-偽","偽"]}'
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | tee 出力/雲代わり
+          grep -Fx '{"notice":"🔁 ☁偽/org/偽-2 は上限に届いているので、今回は計画役の代わりの 偽 で答えます"}' 出力/雲代わり
+          grep -F '{"content":' 出力/雲代わり
+          ! grep -F '"error"' 出力/雲代わり
+          curl -s -X PUT -d '{"fallbacks":[]}' $B/api/conversations/1/roles > /dev/null
+          curl -s -X PUT -d '{"budget_5h":0}' $B/api/providers/1 > /dev/null
           # 道具の呼び出しは切れ端をつないで渡し、道具の答えには呼び出しの番号(call_1)を付けて返す
           curl -s -X POST -d '{"role":"user","content":"道具で呼んで"}' $B/api/conversations/1/messages > /dev/null
           curl -s -X POST -d '{"conversation":1}' $B/api/chat | tee 出力/雲道具
@@ -597,16 +610,21 @@ jobs:
           # 終わったら、サーバーが完了条件と差分を砂場で動かして計画役に返す(偽の Ollama はそれをおうむ返しする)
           curl -s $B/api/conversations/1/worker | grep -Fx '{"worker":""}'
           curl -s -X PUT -d '{"worker":" 偽-大 "}' $B/api/conversations/1/worker | grep -Fx '{"worker":"偽-大"}'
+          # 確認役: 作業役が終えたら、札・完了条件の結果・差分を見て判定する(偽の Ollama は「# 確認の頼み」に ok の JSON を返す)
+          curl -s -X PUT -d '{"reviewers":["偽"]}' $B/api/conversations/1/roles | grep -Fx '{"workers":["偽-大"],"reviewers":["偽"],"fallbacks":[]}'
           curl -s $B/api/conversations/9/worker | grep -F 'その会話はありません'
           curl -s -X POST -d '{"role":"user","content":"任せて"}' $B/api/conversations/1/messages > /dev/null
           curl -s -X POST -d '{"conversation":1,"code":true}' $B/api/chat | tee 出力/委任答え
-          grep -F '{"running":"🔧 作業役(偽-大)に任せています: コードを書いて、hello.py で挨拶を出す"}' 出力/委任答え
+          grep -F '{"running":"🔧 作業役に任せています: コードを書いて、hello.py で挨拶を出す"}' 出力/委任答え
           grep -F '{"running":"🔧 作業役: 📝 hello.py"}' 出力/委任答え
           grep -F '{"running":"🔧 作業役: $ python hello.py"}' 出力/委任答え
-          grep -F '"summary":"🔧 作業役 偽-大: コードを書いて、hello.py で挨拶を出す → ✅ 完了条件が通りました"' 出力/委任答え
+          grep -F '"summary":"🔧 作業役 偽-大: コードを書いて、hello.py で挨拶を出す → ✅ 完了条件が通りました' 出力/委任答え
           grep -F -- '- 完了条件 `python hello.py | grep こんにちは`: 通りました(終了コード 0)' 出力/委任答え
           grep -F -- '- 使った手数: 2 / 4' 出力/委任答え
           grep -F '(git のリポジトリではないので、差分は出せません)' 出力/委任答え
+          grep -F '{"running":"🔧 確認役(偽)が差分を見ています"}' 出力/委任答え
+          grep -F '完了条件が通りました・確認役 ✅"' 出力/委任答え
+          grep -F -- '- 確認役(偽)の判定: OK — よさそうです' 出力/委任答え
           ! grep -F '"content":"動"' 出力/委任答え
           # /work の外の道は、作業役に渡さずに断る
           curl -s -X POST -d '{"role":"user","content":"外に任せて"}' $B/api/conversations/1/messages > /dev/null
