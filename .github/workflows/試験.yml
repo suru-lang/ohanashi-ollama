@@ -367,10 +367,15 @@ jobs:
           grep -Fx '{"thinking":"考え中"}' 出力/雲答え
           grep -F '{"content":"こんにちは [指示: ' 出力/雲答え
           grep -F '{"stats":{"tokens":7,' 出力/雲答え
-          # 費用メーター: 値段を決めると、答えのたびに使った量と額を今月の行に足す(送 2・受 7 トークン)。負の値は 0 にする
+          # 費用メーター: 答えのたびに使った量(偽の OpenAI は 送 = 発言の数・受 7 トークン)を今月の行に足し、値段を決めたあとは額も足す。負の値は 0 にする
           curl -s -X PUT -d '{"prices":{"input":2,"output":10},"budget":-1}' $B/api/providers/1 | grep -F '"prices":{"input":2,"output":10},"budget":0,'
-          curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F '{"stats":{"tokens":7,'
-          curl -s $B/api/providers | grep -F '"usage":{"input":4,"output":14,"usd":7.4e-05}'
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | tee 出力/雲答え2 | grep -F '{"stats":{"tokens":7,'
+          P1=$(sed -n 's/.*"prompt":\([0-9]*\).*/\1/p' 出力/雲答え | head -1)
+          P2=$(sed -n 's/.*"prompt":\([0-9]*\).*/\1/p' 出力/雲答え2 | head -1)
+          curl -s $B/api/providers | tee 出力/雲提供元
+          grep -F "\"usage\":{\"input\":$((P1 + P2)),\"output\":14,\"usd\":" 出力/雲提供元
+          U=$(sed -n 's/.*"usd":\([0-9.e+-]*\)}.*/\1/p' 出力/雲提供元)
+          awk -v u="$U" -v p="$P2" 'BEGIN { e = (p * 2 + 7 * 10) / 1000000; exit !(u - e < 1e-12 && e - u < 1e-12) }'
           # 月の上限に届いていれば送らずに断る(上限を上げれば、また答える)
           curl -s -X PUT -d '{"budget":0.00005}' $B/api/providers/1 | grep -F '"budget":5e-05,'
           curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F '{"error":"☁ 偽 の今月の予算($0.00)を使い切りました'
