@@ -4,6 +4,7 @@
 #   GET  /v1/models            … {"data":[{"id":"gpt-偽"},{"id":"org/偽-2"}]}
 #   POST /v1/chat/completions  … SSE(data: の行)で答える。終わりに usage(completion_tokens 7・prompt_tokens は messages の数)と [DONE]
 #     最後の発言が tool なら「道具の答え(tool_call_id): 中身」
+#     tools に delegate_task があり、最後の問いが「任せて」を含むなら、delegate_task の呼び出しを返す
 #     tools があり、最後の問いが「道具で」を含むなら、echo の呼び出しを2つの切れ端({"text":"や と あ"})で返す
 #     ほかは、先に reasoning_content「考え中」を流し、「おうむ返し: 最後の問い」を2つに分けて流す。
 #     画像(image_url)があれば「 [画像あり]」、system があれば「 [指示: …]」、temperature があれば「 [温度 …]」を付ける
@@ -52,10 +53,14 @@ n を 終わり行にする とは （「{"choices":[],"usage":{"completion_toke
 道具行 とは （「{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"x1","type":"function","function":{"name":"echo","arguments":"{\"text\":"}}]}}]}」 を 行にする） +
     （「{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"やとあ\"}"}}]}}]}」 を 行にする）
 
+# delegate_task の呼び出し(偽の Ollama の作業役が hello.py を書いて動かす札)
+委任行 とは 「{"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"d1","type":"function","function":{"name":"delegate_task","arguments":"{\"goal\":\"コードを書いて、hello.py で挨拶を出す\",\"files\":[\"hello.py\"],\"check\":\"python hello.py | grep こんにちは\",\"max_steps\":4}"}}]}}]}」 を 行にする
+
 JSON を 答え文にする は 文字列 を 返す
 j を 答え文にする とは
   もし 最後問い が 「失敗して」 を 含有である ならば 「{"error":{"message":"偽の失敗"}}」 を 行にする
   そうでなければ もし 役 = 「tool」 ならば （（「道具の答え(」 + 番 + 「): 」 + 中身） を 断片行にする） + （数 を 終わり行にする）
+  そうでなければ もし 最後問い が 「任せて」 を 含有である かつ （j から 「tools」 を JSON取得して JSON文字列にする） が 「delegate_task」 を 含有である ならば 委任行 + （数 を 終わり行にする）
   そうでなければ もし 道具あり かつ 最後問い が 「道具で」 を 含有である ならば 道具行 + （数 を 終わり行にする）
   そうでなければ （「考え中」 を 考え行にする） + （「おうむ返し: 」 を 断片行にする） + （（最後問い + 付け足し） を 断片行にする） + （数 を 終わり行にする）
 ただし 群 とは （j から 「messages」 を JSON取得する） を 要素群にする

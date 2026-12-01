@@ -288,6 +288,7 @@ In a conversation that uses the sandbox, the conversation's model (the planner) 
 - If the files are larger than 24,000 characters in total, the card is not given to the worker, and the planner is asked to split the task
 - `dir` and `files` must stay under `/work`
 - A ☁ worker counts toward its provider's cost meter and budget
+- When the planner is a ☁ model, the work done by the worker, the reviewer and the planner's fallback is counted as savings: the same tokens priced at the planner's model, minus what they actually cost. The summary of each task shows "☁ 約 $… 節約" ("about $… saved"), and ⚙ → "☁ クラウドの API" shows this month's savings, the split by role, and a bar chart of the past 30 days. It is an estimate
 
 ### Searching the web
 
@@ -468,6 +469,7 @@ The fake OpenAI-compatible API ([道具/偽OpenAI.suru](道具/偽OpenAI.suru), 
 | [MCP.suru](MCP.suru) | The MCP client (Streamable HTTP): storing servers, connecting, listing and calling tools, and turning them into tools for the model |
 | [雲.suru](雲.suru) | Cloud APIs (OpenAI-compatible): storing providers, listing models, sending Ollama-library requests to `/chat/completions` and turning the streamed answer into Ollama notifications, recording usage per month and per answer, and checking the monthly, weekly and 5-hour budgets |
 | [委任.suru](委任.suru) | `delegate_task`: the conversation's roles (worker, reviewer, planner fallback), the tool definition, turning a call into a task card, the scripts that read the files and run the check and `git diff`, the reviewer's prompt and verdict, and the text returned to the planner |
+| [節約.suru](節約.suru) | Savings: recording, for each piece of work handed to a cheaper model, what it would have cost on the conversation's ☁ model and what it cost, and adding them up for this month, by role and by day |
 | [資料.suru](資料.suru) | Document collections: cutting text into pieces, storing embeddings, searching by cosine similarity, and the tool `search_documents` |
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library, and estimates the amount (tokens) sent |
 | [ウェブ検索.suru](ウェブ検索.suru) | Searches with SearXNG or Ollama's web search API and makes instructions and sources for the model |
@@ -534,6 +536,7 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `GET・POST /api/providers` | The list of ☁ cloud API providers `[{"id":…,"name":…,"url":…,"token":whether it has a key,"models":[…],"prices":{"input":USD per million tokens,"output":…},"budget":monthly USD (0 = none),"budget_week":USD for the past 7 days,"budget_5h":USD for the past 5 hours,"usage":{"input":tokens this month,"output":…,"usd":…,"usd_week":…,"usd_5h":…}}, …]` (the key itself is never returned); add one `{"name":…,"url":…,"token":…,"models":[…],"prices":{…},"budget":…,"budget_week":…,"budget_5h":…}` (admins only; names can't contain `/` or `☁`; returns the list) |
 | `PUT・DELETE /api/providers/NUMBER` | Change a provider (only the fields in the body) or delete it (admins only; returns the list) |
 | `POST /api/providers/NUMBER/test` | Connect to the provider and return the usable models `{"models":["☁NAME/MODEL", …]}` (admins only; 502 if it can't connect) |
+| `GET /api/savings` | Estimated savings `{"month":{"would":USD on the ☁ model,"actual":USD paid,"saved":…,"tokens":…},"roles":[{"key":"worker" / "reviewer" / "fallback",…}],"days":[{"key":"YYYY-MM-DD",…}]}` (days are the past 30 days that have records; only your own) |
 | `GET・PUT・DELETE /api/rules/NUMBER` | Read the rule `{"id":…,"name":…,"content":…,"default":bool,"scene":…}`; change it (only the items in the body); delete it (it is detached from conversations) |
 | `GET /api/conversations/NUMBER/files` | The list of files in the sandbox's work folder (`作業/CONVERSATION_NUMBER`) `{"files":[{"path":…,"size":…,"modified":…,"dir":bool}, …],"truncated":bool}` (excluding `.git`; cloned repositories only by folder name; up to 500) |
 | `GET /api/conversations/NUMBER/files/PATH` | A file in the work folder (`Content-Disposition: attachment`; PDFs and images `inline` with `?view=1`) |
@@ -881,6 +884,13 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 3. **Windows are rolling.** "Past 7 days" and "past 5 hours" are counted from now, from a log of each answer (table `雲記録`, kept for 8 days). They don't follow a provider's own reset times.
 4. **The reviewer only reads.** It gets the card, the check result and the diff, no tools and not the conversation, and is asked for JSON `{"ok":…,"notes":…}`. If the answer isn't JSON, its text is passed to the planner as it is. The reviewer doesn't block anything; the planner decides.
 5. **Escalation is left to the planner.** When the check fails, the planner sees it and can hand the task again or do it itself. Moving to a stronger worker automatically after failures is left for later.
+
+### Savings
+
+1. **Savings are counted against the planner's model.** When work is done by a model other than the conversation's ☁ model (the worker, the reviewer, or the planner's fallback), its tokens are priced at the conversation's model and at the model that did it. The difference is the saving. Ollama models cost 0.
+2. **Only when there is a ☁ model to compare with.** If the conversation's model is an Ollama model, nothing is recorded, because nothing would have been paid.
+3. **It is an estimate.** A different model would have used a different number of tokens, so the same tokens are priced twice. The page says so.
+4. **Records go in each user's database** (table `節約`), next to the conversations, so each person sees only their own savings. They are summed for the month (by the machine's local time) and for each of the past 30 days.
 
 ## Future candidates
 

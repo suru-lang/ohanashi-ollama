@@ -1,0 +1,84 @@
+# 節約: 作業役・確認役・計画役の代わりが、会話の ☁ のモデル(基準)の代わりに答えた分の、おおよその節約(人の帳の表 節約)
+#   db に 項 を 節約記録する                … 1回の答えの記録を足す
+#   db で 今 を 節約JSON取得する            … 画面に返す集計 {"month":{…},"roles":[…],"days":[…]}
+# 想定 は使ったトークンを基準のモデルの値段で数えた額、実 は使ったモデルの値段で数えた額(Ollama なら 0)。節約は 想定 - 実。
+# 基準のモデルが同じ作業をしたときのトークンの数は分からないので、同じ数とみなした見積もり。
+
+「標準」 を 読み込んで 使う
+「JSON」 を 読み込んで 使う
+「SQLite」 を 読み込んで 使う
+
+# 役 は「worker」「reviewer」「fallback」、基準 は会話の ☁ のモデル、使用 は実際に使ったモデル
+節約項 とは
+  会話番号 は 数 で
+  役 は 文字列 で
+  基準 は 文字列 で
+  使用 は 文字列 で
+  送 は 数 で
+  受 は 数 で
+  想定 は 数 で
+  実 は 数 の 組
+
+表文 とは 「CREATE TABLE IF NOT EXISTS 節約 (時刻 REAL NOT NULL, 会話 INTEGER NOT NULL, 役 TEXT NOT NULL, 基準 TEXT NOT NULL, 使用 TEXT NOT NULL, 送 INTEGER NOT NULL, 受 INTEGER NOT NULL, 想定 REAL NOT NULL, 実 REAL NOT NULL)」
+
+# 画面に出す日の数
+日数 とは 30
+
+SQLite接続 に 数 で 節約項 を 節約記録する は 数 を 返す 入出力動作
+db に 今 で 項 を 節約記録する とは 以下の入出力手順です
+  db に 表文 を SQLite実行する
+  値群 とは （今 の SQL数） と （項 の 会話番号 の SQL数） と （項 の 役 の SQL文字列） と （項 の 基準 の SQL文字列） と （項 の 使用 の SQL文字列） と
+      （項 の 送 の SQL数） と （項 の 受 の SQL数） と （項 の 想定 の SQL数） と （項 の 実 の SQL数）
+  db に 「INSERT INTO 節約 (時刻, 会話, 役, 基準, 使用, 送, 受, 想定, 実) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)」 を 値群 で SQLite差込実行する
+  以上です
+
+SQL値 を 値数にする は 数 を 返す
+（n という SQL数） を 値数にする とは n
+v を 値数にする とは 0
+
+SQL値 を 値文字列にする は 文字列 を 返す
+（s という SQL文字列） を 値文字列にする とは s
+v を 値文字列にする とは 「」
+
+# 今月(この機械の時刻で)の合計: 想定・実・節約・トークン
+SQL値 の リスト を 月JSONにする は JSON を 返す
+行 を 月JSONにする とは 以下の【JSON物】です
+  「would」 は 想
+  「actual」 は 実
+  「saved」 は 想 - 実
+  「tokens」 は （行 から 3 を 番目取得して 値数にする）
+以上です
+ただし 想 とは 行 から 1 を 番目取得して 値数にする
+ただし 実 とは 行 から 2 を 番目取得して 値数にする
+
+# 役ごと・日ごとの行: 名(役か日付)・想定・実・トークン
+SQL値 の リスト を 内訳JSONにする は JSON を 返す
+行 を 内訳JSONにする とは 以下の【JSON物】です
+  「key」 は （行 から 1 を 番目取得して 値文字列にする）
+  「would」 は 想
+  「actual」 は 実
+  「saved」 は 想 - 実
+  「tokens」 は （行 から 4 を 番目取得して 値数にする）
+以上です
+ただし 想 とは 行 から 2 を 番目取得して 値数にする
+ただし 実 とは 行 から 3 を 番目取得して 値数にする
+
+月条件 とは 「strftime('%Y-%m', 時刻, 'unixepoch', 'localtime') = strftime('%Y-%m', ?, 'unixepoch', 'localtime')」
+
+SQLite接続 で 数 を 節約JSON取得する は JSON を 返す 入出力動作
+db で 今 を 節約JSON取得する とは 以下の入出力手順です
+  db に 表文 を SQLite実行する
+  月群 とは db に （「SELECT COALESCE(SUM(想定), 0), COALESCE(SUM(実), 0), COALESCE(SUM(送 + 受), 0) FROM 節約 WHERE 」 + 月条件） を （（今 の SQL数） だけ） で SQLite差込問合した 結果
+  役群 とは db に （「SELECT 役, SUM(想定), SUM(実), SUM(送 + 受) FROM 節約 WHERE 」 + 月条件 + 「 GROUP BY 役 ORDER BY 役」） を （（今 の SQL数） だけ） で SQLite差込問合した 結果
+  日群 とは db に 日文 を （（（今 - 日数 * 86400） の SQL数） だけ） で SQLite差込問合した 結果
+  月 とは もし 月群 = 空 ならば （（0 の SQL数） と （0 の SQL数） と （0 の SQL数）） を 月JSONにする そうでなければ （月群 の 先頭） を 月JSONにする
+  答 とは 以下の【JSON物】です
+    「month」 は 月
+    「roles」 は 役群 の それぞれ を 内訳JSONにする
+    「days」 は 日群 の それぞれ を 内訳JSONにする
+  以上です
+  答 を 結果にする
+  以上です
+ただし 日文 とは 「SELECT date(時刻, 'unixepoch', 'localtime') AS 日, SUM(想定), SUM(実), SUM(送 + 受) FROM 節約 WHERE 時刻 >= ? GROUP BY 日 ORDER BY 日」
+
+表文 と 日数 と 値数にする と 値文字列にする と 月JSONにする と 内訳JSONにする と 月条件 は 非公開とする

@@ -153,6 +153,12 @@
     <details id="雲欄">
       <summary class="欄名">☁ クラウドの API(OpenAI 互換。選んだ会話は、この機械の外へ送られます)</summary>
       <ul id="雲一覧"></ul>
+      <div id="節約欄" hidden>
+        <div id="節約要約"></div>
+        <div id="節約内訳" class="淡 小字"></div>
+        <svg id="節約図" role="img" aria-label="過去 30 日の節約" viewBox="0 0 300 80" preserveAspectRatio="none"></svg>
+        <div class="淡 小字" id="節約注">見積もりです。Ollama や安いモデルが受け持ったトークンを、会話の ☁ モデルの値段で払った場合との差です。<span class="色節">■</span> 節約 <span class="色実">■</span> 受け持たせた分に実際に払った額(過去 30 日)</div>
+      </div>
       <div class="行 雲追加" id="雲追加" hidden>
         <input id="雲名" placeholder="名前(例: OpenAI)" aria-label="提供元の名前" maxlength="50" autocomplete="off">
         <input id="雲宛先" placeholder="https://api.openai.com/v1" aria-label="OpenAI 互換の API の URL" autocomplete="off">
