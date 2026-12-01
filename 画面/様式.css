@@ -412,6 +412,8 @@ body.入口面 { display: block; overflow: auto; }
 #雲一覧 { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 #雲一覧 li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 #雲一覧 .雲名 { font-weight: 600; }
+#雲一覧 .雲値段 { flex-basis: 100%; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#雲一覧 .雲値段 input { width: 7em; }
 #設定欄 .雲追加 { gap: 6px; align-items: center; flex-wrap: wrap; }
 #設定欄 .雲追加 input { flex: 1; min-width: 8em; }
 #雲知らせ { padding: 2px 16px 6px; background: var(--面); color: var(--差); text-align: center; }

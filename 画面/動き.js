@@ -1240,6 +1240,8 @@ async function 答えてもらう() {
   const el = 発言を足す("assistant", "");
   el.classList.add("待ち");
   let 答え = "", 考え = "", 誤り = "", 統計 = null, 描く予定 = false, 出典 = [], 待つ = true, 上限 = 文脈上限();
+  let 送計 = 0, 受計 = 0; // 道具を使うと stats が何度も届くので、☁ の費用のために足し上げる
+  const 答えるモデル = 今 ? 今.model : モデル欄.value;
   const ウェブ = ウェブ中(), 砂場 = 砂場中();
   // 今していること。道具を使っている間は、畳んだ途中経過の題に出す
   let 様子 = !ウェブ && 砂場 ? "💻 砂場を用意しています…" : "";
@@ -1264,7 +1266,7 @@ async function 答えてもらう() {
     if (通知.content) { 答え += 通知.content.replace(/\u2063/g, ""); 様子 = ""; }
     if (通知.thinking) 考え += 通知.thinking.replace(/\u2063/g, "");
     if (通知.error) 誤り = 通知.error;
-    if (通知.stats) 統計 = 通知.stats;
+    if (通知.stats) { 統計 = 通知.stats; 送計 += 通知.stats.prompt || 0; 受計 += 通知.stats.tokens || 0; }
     if (通知.context) 上限 = 通知.context.limit;
     if (通知.sources) {
       出典 = 出典足し(出典, 通知.sources);
@@ -1308,6 +1310,7 @@ async function 答えてもらう() {
     if (統計 && 統計.seconds > 0) 印.textContent = `${統計.tokens} トークン · ${(統計.tokens / 統計.seconds).toFixed(1)} トークン/秒`;
     if (止めた) 印.textContent = "止めました";
     el.querySelector(".道具").append(印);
+    if (雲モデルか(答えるモデル) && 送計 + 受計 > 0) 雲費用を書く(印, 答えるモデル, 送計, 受計);
     if (統計 && 統計.prompt) 長さを知らせる(番号, 統計.prompt, 上限);
   } else {
     el.remove();

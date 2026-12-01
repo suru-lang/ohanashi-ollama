@@ -151,6 +151,9 @@
         <input id="雲宛先" placeholder="https://api.openai.com/v1" aria-label="OpenAI 互換の API の URL" autocomplete="off">
         <input id="雲鍵" type="password" placeholder="API の鍵(あれば)" aria-label="API の鍵" autocomplete="off">
         <input id="雲型" placeholder="出すモデル(空ならすべて。例: gpt-4o-mini)" aria-label="一覧に出すモデルの名前(空白か、で区切る)" autocomplete="off">
+        <input id="雲入単価" type="number" min="0" step="any" placeholder="入力 $/100万トークン" aria-label="送るトークン 100万あたりのドル" title="値段を書くと、答えごとと今月の費用を出します">
+        <input id="雲出単価" type="number" min="0" step="any" placeholder="出力 $/100万トークン" aria-label="受けるトークン 100万あたりのドル">
+        <input id="雲上限" type="number" min="0" step="any" placeholder="月の上限 $(空なら決めない)" aria-label="月の上限のドル" title="今月の費用がこれに届くと、その提供元のモデルには送りません">
         <button id="雲足す" type="button" class="小">足す</button>
       </div>
       <span id="雲様子" class="淡 小字"></span>

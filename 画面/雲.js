@@ -1,7 +1,7 @@
 // ☁ クラウドの API(⚙ の「☁ クラウドの API」)。管理する人が OpenAI 互換の API の提供元(URL と鍵)を足すと、
 // そのモデルが「☁提供元/モデル」の名前でモデルの一覧に並びます。☁ のモデルを選んだ会話は、この機械の外(提供元)へ送られます。
 
-let 雲群 = [];      // [{id, name, url, token, models}]
+let 雲群 = [];      // [{id, name, url, token, models, prices: {input, output}, budget, usage: {input, output, usd}}]
 let 雲管理 = false; // 管理する人か(足す・直す・消す・試すができる)
 
 function 雲様子(文) { $("雲様子").textContent = 文; }
@@ -15,6 +15,28 @@ function 雲知らせ表示(名) {
   const 雲 = 雲モデルか(名);
   el.hidden = !雲;
   if (雲) el.textContent = `☁ このモデルは「${名.slice(1).split("/")[0]}」の API で動きます。会話の中身(添えたものも)は、この機械の外へ送られます。`;
+}
+
+// ドル(小さい額は桁を増やす)
+function ドル(x) { return "$" + (x >= 1 ? x.toFixed(2) : x >= 0.01 ? x.toFixed(3) : x.toFixed(4)); }
+
+// 今月の使った額と上限の文(値段を決めていなければ、トークンの数だけ)
+function 雲使用文(k) {
+  const u = k.usage || { input: 0, output: 0, usd: 0 };
+  const 値段 = k.prices && (k.prices.input > 0 || k.prices.output > 0);
+  const 額 = 値段 ? `今月 ${ドル(u.usd)}` + (k.budget > 0 ? ` / 上限 ${ドル(k.budget)}` : "") : `今月 ${u.input + u.output} トークン(値段は未設定)`;
+  return 額;
+}
+
+// 答えの下の印に、この答えの ☁ の費用と今月の額を足す(値段を決めていなければ何もしない)
+async function 雲費用を書く(印, 名, 送, 受) {
+  let 群;
+  try { 群 = await 雲要求("providers"); } catch { return; }
+  const k = 群.find((x) => x.name === 名.slice(1).split("/")[0]);
+  if (!k || !k.prices || (k.prices.input <= 0 && k.prices.output <= 0)) return;
+  const 額 = (送 * k.prices.input + 受 * k.prices.output) / 1e6;
+  印.textContent += `${印.textContent ? " · " : ""}☁ 約 ${ドル(額)}(${雲使用文(k)})`;
+  if (k.budget > 0 && k.usage.usd >= k.budget * 0.8) 印.textContent += k.usage.usd >= k.budget ? " · 予算を使い切りました" : " · 予算の 8 割を超えました";
 }
 
 async function 雲要求(道, 方法 = "GET", 本文) {
@@ -46,10 +68,13 @@ function 雲一覧表示() {
     const 名 = Object.assign(document.createElement("span"), { className: "雲名", textContent: `☁ ${k.name}` });
     const 情報 = Object.assign(document.createElement("span"), {
       className: "淡 小字",
-      textContent: `${k.url}${k.token ? "・🔑" : ""}・${k.models.length ? `モデル ${k.models.length} 個を出す` : "モデルはすべて出す"}`,
+      textContent: `${k.url}${k.token ? "・🔑" : ""}・${k.models.length ? `モデル ${k.models.length} 個を出す` : "モデルはすべて出す"}・${雲使用文(k)}`,
     });
     li.append(名, 情報);
     if (雲管理) {
+      const 値段 = Object.assign(document.createElement("button"), { type: "button", className: "小", textContent: "値段・上限" });
+      値段.addEventListener("click", () => 雲値段欄(li, k));
+      li.append(値段);
       const 試す = Object.assign(document.createElement("button"), { type: "button", className: "小", textContent: "試す" });
       試す.addEventListener("click", () => 雲試す(k));
       const 消す = Object.assign(document.createElement("button"), { type: "button", className: "小", textContent: "消す" });
@@ -61,6 +86,25 @@ function 雲一覧表示() {
   雲様子(雲群.length
     ? "☁ のモデルは、ふだんのモデルと同じく、上のモデルの一覧から選べます。"
     : (雲管理 ? "まだ提供元がありません。OpenAI 互換の API の URL(例: https://api.openai.com/v1)と鍵を足してください。" : "まだ提供元がありません(足せるのは管理する人だけです)。"));
+}
+
+// 値段(100万トークンあたりのドル)と月の上限(ドル。0 なら決めない)を直す欄
+function 雲値段欄(li, k) {
+  if (li.querySelector(".雲値段")) return;
+  const 行 = Object.assign(document.createElement("div"), { className: "行 雲値段" });
+  const 欄 = (名, 値, 札) => Object.assign(document.createElement("input"), { type: "number", min: "0", step: "any", value: String(値 || 0), title: 札, "aria-label": 札, placeholder: 名 });
+  const 入 = 欄("入力", k.prices && k.prices.input, "送るトークン 100万あたりのドル");
+  const 出 = 欄("出力", k.prices && k.prices.output, "受けるトークン 100万あたりのドル");
+  const 上 = 欄("月の上限", k.budget, "月の上限のドル(0 なら決めない)");
+  const 保存 = Object.assign(document.createElement("button"), { type: "button", className: "小", textContent: "保存" });
+  保存.addEventListener("click", async () => {
+    const 本文 = { prices: { input: Number(入.value) || 0, output: Number(出.value) || 0 }, budget: Number(上.value) || 0 };
+    try { 雲群 = await 雲要求(`providers/${k.id}`, "PUT", 本文); } catch (e) { 雲様子(e.message); return; }
+    雲一覧表示();
+  });
+  const 札 = (文) => Object.assign(document.createElement("span"), { className: "淡 小字", textContent: 文 });
+  行.append(札("入力 $/100万"), 入, 札("出力 $/100万"), 出, 札("月の上限 $"), 上, 保存);
+  li.append(行);
 }
 
 async function 雲試す(k) {
@@ -84,10 +128,12 @@ async function 雲足す() {
     url: $("雲宛先").value.trim(),
     token: $("雲鍵").value.trim(),
     models: $("雲型").value.split(/[,、\s]+/).map((x) => x.trim()).filter(Boolean),
+    prices: { input: Number($("雲入単価").value) || 0, output: Number($("雲出単価").value) || 0 },
+    budget: Number($("雲上限").value) || 0,
   };
   if (!本文.name || !本文.url) { 雲様子("名前と URL を書いてください"); return; }
   try { 雲群 = await 雲要求("providers", "POST", 本文); } catch (e) { 雲様子(`足せませんでした(${e.message})`); return; }
-  $("雲名").value = ""; $("雲宛先").value = ""; $("雲鍵").value = ""; $("雲型").value = "";
+  for (const id of ["雲名", "雲宛先", "雲鍵", "雲型", "雲入単価", "雲出単価", "雲上限"]) $(id).value = "";
   雲一覧表示();
   const 新 = 雲群.at(-1);
   if (新) await 雲試す(新);

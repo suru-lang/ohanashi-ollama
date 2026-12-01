@@ -350,7 +350,7 @@ jobs:
           # ☁ クラウドの API(本文に別のポートの URL があるので $B を先に書く): 管理する人が OpenAI 互換の提供元を足すと、モデルが「☁提供元/モデル」で並ぶ。鍵は返さない
           curl -s $B/api/providers | grep -Fx '[]'
           curl -s $B/api/providers -X POST -d '{"name":"a/b","url":"http://127.0.0.1:11447/v1"}' | grep -F '名前に / と ☁ は使えません'
-          curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1/chat/completions","token":"違う"}' | grep -Fx '[{"id":1,"name":"偽","url":"http://127.0.0.1:11447/v1","token":true,"models":[]}]'
+          curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1/chat/completions","token":"違う"}' | grep -Fx '[{"id":1,"name":"偽","url":"http://127.0.0.1:11447/v1","token":true,"models":[],"prices":{"input":0,"output":0},"budget":0,"usage":{"input":0,"output":0,"usd":0}}]'
           curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1"}' | grep -F '同じ名前の提供元があります'
           curl -s -X POST $B/api/providers/1/test | grep -F '断られました(401)。鍵を確かめてください: bad key'
           curl -s -X PUT -d '{"token":"雲鍵"}' $B/api/providers/1 > /dev/null
@@ -367,6 +367,14 @@ jobs:
           grep -Fx '{"thinking":"考え中"}' 出力/雲答え
           grep -F '{"content":"こんにちは [指示: ' 出力/雲答え
           grep -F '{"stats":{"tokens":7,' 出力/雲答え
+          # 費用メーター: 値段を決めると、答えのたびに使った量と額を今月の行に足す(送 2・受 7 トークン)。負の値は 0 にする
+          curl -s -X PUT -d '{"prices":{"input":2,"output":10},"budget":-1}' $B/api/providers/1 | grep -F '"prices":{"input":2,"output":10},"budget":0,'
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F '{"stats":{"tokens":7,'
+          curl -s $B/api/providers | grep -F '"usage":{"input":4,"output":14,"usd":7.4e-05}'
+          # 月の上限に届いていれば送らずに断る(上限を上げれば、また答える)
+          curl -s -X PUT -d '{"budget":0.00005}' $B/api/providers/1 | grep -F '"budget":5e-05,'
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F '{"error":"☁ 偽 の今月の予算($0.00)を使い切りました'
+          curl -s -X PUT -d '{"budget":0}' $B/api/providers/1 > /dev/null
           # 道具の呼び出しは切れ端をつないで渡し、道具の答えには呼び出しの番号(call_1)を付けて返す
           curl -s -X POST -d '{"role":"user","content":"道具で呼んで"}' $B/api/conversations/1/messages > /dev/null
           curl -s -X POST -d '{"conversation":1}' $B/api/chat | tee 出力/雲道具
