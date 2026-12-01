@@ -32,6 +32,7 @@
 #   GET  /user/repos … 鍵で使えるリポジトリ o/r・x/y・p/Tools
 #   POST /repos/o/r/issues・PATCH /repos/o/r/issues/1・POST /repos/o/r/pulls … issue #7 を作った・#1 を直した・PR #12 を作った答え。title に、届いた本文の JSON をそのまま入れる
 #                       道具に mcp1_echo があれば「MCP で」で「やあ」の mcp1_echo を、mcp1_add_note があれば「MCP でメモ」で「牛乳」の mcp1_add_note を返す
+#   POST /api/pull    … 「偽-小」なら pulling manifest → 層を2回(100 のうち 40・100)→ success を流す。ほかは {"error":"pull model manifest: file does not exist"} の1行
 #   POST /api/embed   … モデル「偽-埋め」だけが、文ごとに [「猫」の数, 「犬」の数, 1] を返す。ほかのモデルは 400
 #                       道具に search_documents があれば、「資料で」を含む問いで「猫」の search_documents を返す。
 #                       資料から探した結果の指示があれば、答えの終わりに「 [資料あり]」を付ける
@@ -285,8 +286,21 @@ HTTP内の要求 を 数 で 案内する は 数 を 返す 入出力動作
   そうでなければ もし 問い の 道 = 「/api/version」 ならば （「{"version":"0.0.0-偽"}」 を HTTP内の本文応答する） を 接続 へ 問い の 方法 で HTTP内の応答送信する
   そうでなければ もし 問い の 道 = 「/api/tags」 ならば （「{"models":[{"name":"偽","digest":"d1","size":1000000000,"details":{"family":"偽族","parameter_size":"1.5B","quantization_level":"Q4_K_M"}},{"name":"偽-考える","digest":"d2","size":5000000000,"details":{"family":"偽族","parameter_size":"8B","quantization_level":"Q4_K_M"}},{"name":"偽-見える","digest":"d3","size":3000000000,"details":{"family":"偽族","parameter_size":"4B","quantization_level":"Q4_K_M"}},{"name":"偽-大","digest":"d4","size":20000000000,"details":{"family":"偽族","parameter_size":"32B","quantization_level":"Q4_K_M"}}]}」 を HTTP内の本文応答する） を 接続 へ 問い の 方法 で HTTP内の応答送信する
   そうでなければ もし 問い の 道 = 「/api/embed」 ならば （問い を 埋め応答にする） を 接続 へ 問い の 方法 で HTTP内の応答送信する
+  そうでなければ もし 問い の 道 = 「/api/pull」 ならば 問い を 接続 へ 取込流しする
   そうでなければ もし 問い の 道 = 「/api/show」 ならば （問い を 能力応答にする） を 接続 へ 問い の 方法 で HTTP内の応答送信する
   そうでなければ （404 で 「404 page not found」 を HTTP内の状態応答する） を 接続 へ 問い の 方法 で HTTP内の応答送信する
+
+# /api/pull: 「偽-小」なら様子を4行、ほかは誤りの1行
+取込行群 とは 「{"status":"pulling manifest"}」 + 改行 + 「{"status":"pulling 6a07","total":100,"completed":40}」 + 改行 + 「{"status":"pulling 6a07","total":100,"completed":100}」 + 改行 + 「{"status":"success"}」 + 改行
+
+HTTP内の要求 を 数 へ 取込流しする は 数 を 返す 入出力動作
+問い を 接続 へ 取込流しする とは 以下の入出力手順です
+  接続 へ 「application/x-ndjson」 で HTTP内の逐次開始する
+  名 とは （（問い の 本文 を JSON解析する） を 解析値にする） を 「model」 で 項目文字にする
+  もし 名 = 「偽-小」 ならば 取込行群 を 接続 へ HTTP内の逐次送信する
+  そうでなければ 「{"error":"pull model manifest: file does not exist"}」 + 改行 を 接続 へ HTTP内の逐次送信する
+  接続 へ HTTP内の逐次終了する
+  以上です
 
 JSON を 絵数取得する は 数 を 返す
 m を 絵数取得する とは （m から 「images」 を JSON取得して 要素群にする） の 長さ

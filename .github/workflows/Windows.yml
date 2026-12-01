@@ -47,8 +47,7 @@ jobs:
           # 新しいコミットは sum.golang.org がまだ読めず 404 になることがあるので、suru-lang のものは照合しない
           GONOSUMDB: github.com/suru-lang
         run: |
-          # Windows で依存のハッシュが 組.lock と合うようにした kumu(suru-lang/suru#274)。入ったら @main に戻す
-          go install github.com/suru-lang/suru/cmd/kumu@e675fe14c2b7c90d2b46f6d139ce20342a01ecdf
+          go install github.com/suru-lang/suru/cmd/kumu@main
           go install github.com/suru-lang/suru/cmd/suruc@main
       - name: 作る
         run: |
@@ -210,6 +209,8 @@ jobs:
           curl -s -b $J -X POST http://127.0.0.1:8094/api/update | grep -F '{"updating":"9.9.9"}'
           for i in $(seq 180); do curl -s -o /dev/null http://127.0.0.1:8080/ && break; sleep 1; done
           cat 出力/アプリ更新.log
+          # 動いているもの(動かし直したアプリ・インストーラー・ollama)
+          tasklist | grep -iE 'ohanashi|setup|ollama|cmd' || true
           grep -F '新しい版を入れるので、終わります。' 出力/アプリ更新.log
           curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/ | grep -x 200
           ! curl -s -o /dev/null http://127.0.0.1:8094/

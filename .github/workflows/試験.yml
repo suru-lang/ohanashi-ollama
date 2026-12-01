@@ -87,6 +87,7 @@ jobs:
           command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/users | grep -x 403
           command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/search-key | grep -x 403
           command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:8090/api/restart | grep -x 403
+          command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' -X POST -d '{"name":"偽-小"}' http://127.0.0.1:8090/api/models/pull | grep -x 403
           command curl -s -b 出力/クッキー二人目 -X POST http://127.0.0.1:8090/api/auth/logout | grep -F '{"ok":true}'
           command curl -s -b 出力/クッキー二人目 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/conversations | grep -x 401
           [ -f 出力/試し.利用者2.db ]
@@ -95,6 +96,13 @@ jobs:
           B=http://127.0.0.1:8090
           curl -s -o /dev/null -w '%{http_code} %{content_type}\n' $B/ | grep -x '200 text/html; charset=utf-8'
           curl -s $B/api/info | grep -F '"version":"0.0.0-偽","web":true'
+          # はじめる準備: おすすめのモデルと、モデルを取ってくる流れ(管理する人だけ)
+          curl -s $B/api/setup | grep -F '"recommended":{"name":"qwen3:'
+          curl -s -X POST -d '{"name":"偽-小"}' $B/api/models/pull | tee 出力/取込
+          grep -Fx '{"status":"pulling 6a07","total":100,"completed":40}' 出力/取込
+          tail -1 出力/取込 | grep -Fx '{"done":true}'
+          curl -s -X POST -d '{"name":"ない"}' $B/api/models/pull | head -1 | grep -Fx '{"error":"pull model manifest: file does not exist"}'
+          curl -s -o /dev/null -w '%{http_code}\n' -X POST -d '{}' $B/api/models/pull | grep -x 400
           curl -s $B/api/status | grep -Fx '{"ok":true,"loaded":[{"name":"偽","size":2000000000,"vram":1000000000,"expires":"2026-11-29T15:00:00Z"}]}'
           curl -s $B/api/models | tee 出力/モデル | grep -F '{"models":["偽","偽-考える","偽-見える","偽-大"],"catalog":[{"name":"偽","capabilities":["completion"],"size":1000000000,"family":"偽族","params":1.5,"quantization":"Q4_K_M","context":4096,"summary":"","scores":null,'
           grep -F '{"name":"偽-大","capabilities":["completion","tools"],' 出力/モデル
