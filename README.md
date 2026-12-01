@@ -260,6 +260,18 @@ From `curl` and so on, export with `GET /api/conversations/NUMBER/export` (`?for
 - 🎤 works only when the page is opened on localhost or over https. From other machines, see "Opening over https from other machines (Tailscale Serve)"
 - **Voice input in Chrome and Edge sends the audio to the browser maker's servers (Google, Microsoft) to turn it into text.** If your voice must not leave the machine, don't use 🎤 (Safari can sometimes do it on the device). Reading aloud uses the device's voices
 
+### Using cloud APIs
+
+Under ⚙, "☁ クラウドの API" ("cloud APIs") holds OpenAI-compatible APIs (OpenAI, OpenRouter, Groq, Together and others that answer at `/chat/completions`). There are none at first, and without any, ohanashi runs only on the local Ollama as before.
+
+1. An admin writes a name (e.g. `OpenAI`), a URL (e.g. `https://api.openai.com/v1`) and an API key under ⚙ → "☁ クラウドの API", optionally the model names to show (separated by spaces or "、"), and presses "足す" ("add"). Adding connects and lists the usable models, like "試す" ("test") (without model names, all of `GET /models`)
+2. The model menu shows `☁NAME/MODEL` (e.g. `☁OpenAI/gpt-4o-mini`). Choosing one sends that conversation's messages to that provider's API
+
+- **A conversation with a ☁ model sends its content (instructions, rules, memories, attached images and documents, and tool results too) to the provider, outside this machine.** When the model is chosen, a note above the input says so
+- Keys are set by an admin and shared by everyone (anyone can choose any ☁ model). Keys are never returned to the page or the API
+- Thinking (`reasoning_content`), tool calls and images are sent and received in the OpenAI-compatible form. The conversation's temperature is passed, but the context length (`num_ctx`) is not
+- The number of tokens used is shown under the answer if the provider returns `usage`
+
 ### Searching the web
 
 Web search uses a self-hosted [SearXNG](https://docs.searxng.org/) or [Ollama's web search API](https://docs.ollama.com/capabilities/web-search). If both are available, SearXNG is used. With neither, the "🌐 ウェブ" button can't be pressed.
@@ -425,6 +437,8 @@ The fake Ollama returns the last message with "おうむ返し: " ("parrot: ") i
 
 The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:11446 with `suru 道具/偽MCP.suru`) answers in JSON at `/mcp` and in SSE at `/sse`, and asks for the token `試し鍵` at `/secure`. Its tools are `echo` (read-only), `add_note` (changes things) and `broken` (always fails). Given `mcp1_echo` and "MCP で" ("with MCP"), the fake Ollama calls `mcp1_echo`; given `mcp1_add_note` and "MCP でメモ" ("note with MCP"), it calls `mcp1_add_note`.
 
+The fake OpenAI-compatible API ([道具/偽OpenAI.suru](道具/偽OpenAI.suru), http://localhost:11447/v1 with `suru 道具/偽OpenAI.suru`) asks for the key `雲鍵` and returns `gpt-偽` and `org/偽-2` at `/v1/models`. `/v1/chat/completions` streams SSE: the thought "考え中" ("thinking") and "おうむ返し: " ("parrot: ") plus the last question (with " [画像あり]", " [指示: …]" or " [温度 …]" when images, instructions or a temperature arrived). Given tools and "道具で" ("with a tool"), it calls `echo` in two fragments, and "失敗して" ("fail") gets an error.
+
 ## Structure
 
 | File | Contents |
@@ -435,6 +449,7 @@ The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:
 | [書出.suru](書出.suru) | Exports conversations and threads as Markdown and JSON |
 | [記憶.suru](記憶.suru) | Stores memory across conversations, and turns it into text for the instructions and the tools `remember` and `forget` |
 | [MCP.suru](MCP.suru) | The MCP client (Streamable HTTP): storing servers, connecting, listing and calling tools, and turning them into tools for the model |
+| [雲.suru](雲.suru) | Cloud APIs (OpenAI-compatible): storing providers, listing models, sending Ollama-library requests to `/chat/completions` and turning the streamed answer into Ollama notifications |
 | [資料.suru](資料.suru) | Document collections: cutting text into pieces, storing embeddings, searching by cosine similarity, and the tool `search_documents` |
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library, and estimates the amount (tokens) sent |
 | [ウェブ検索.suru](ウェブ検索.suru) | Searches with SearXNG or Ollama's web search API and makes instructions and sources for the model |
@@ -452,7 +467,7 @@ The fake MCP server ([道具/偽MCP.suru](道具/偽MCP.suru), http://localhost:
 | [更新.suru](更新.suru) | The app version (`アプリ版`); checks GitHub Releases for a new version and reinstalls with the installer |
 | [準備.suru](準備.suru) | Starts Ollama if it doesn't answer, reads the GPU memory, picks the recommended model and relays pulling it |
 | [起動.sh](起動.sh) | Builds and runs, and updates and restarts when asked from the page or when there are new commits |
-| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `準備.js` shows the setup checklist, `検索.js` stores the web search key, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
+| [画面/](画面/) | HTML, CSS and JavaScript (`書式.js` converts Markdown, `道.js` handles `#conversation/thread` routes, `添付.js` attaches images and PDFs, `資料.js` manages document collections, `MCP.js` manages MCP servers, `雲.js` manages cloud API providers, `頁.js` reads PDFs page by page, `通知.js` builds the notification when an answer finishes, `文脈.js` builds the context-length meter, `声.js` handles voice input and reading aloud, `準備.js` shows the setup checklist, `検索.js` stores the web search key, `入口.html` is the login page, `アカウント.html` manages passwords and accounts) |
 | [画面/外/pdfjs/](画面/外/pdfjs/) | [pdf.js](https://github.com/mozilla/pdf.js) for extracting PDF text (`legacy/build/pdf.min.mjs`, `pdf.worker.min.mjs` and `cmaps/` of pdfjs-dist 4.10.38; Apache-2.0, [LICENSE](画面/外/pdfjs/LICENSE)) |
 
 Dependencies are [suru-lang/http](https://github.com/suru-lang/http) (HTTP, WebSocket, HTTP and HTTPS clients), [suru-lang/sqlite](https://github.com/suru-lang/sqlite), [suru-lang/github](https://github.com/suru-lang/github) (the GitHub API) and [suru-lang/ollama](https://github.com/suru-lang/ollama) (the Ollama API).
@@ -475,7 +490,7 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `GET/POST /api/update` | New versions (first account only, with `--update-from-releases`). GET gives `{"current":…,"latest":…,"available":bool}` (`"error"` if it couldn't check); POST downloads the new installer, starts it silently and ends the app `{"updating":version}` |
 | `GET/PUT /api/search-key` | The Ollama web search key set in ⚙ (first account only). `PUT {"key":…}` stores it (`""` deletes it). Answers `{"set":bool,"source":"searxng"\|"env"\|"saved"\|""}`, never the key |
 | `GET /api/status` | Whether Ollama answers, and the models loaded in memory now (Ollama's `/api/ps`) `{"ok":true,"loaded":[{"name":…,"size":bytes,"vram":bytes on the GPU,"expires":…}, …]}` or `{"ok":false,"error":…}` (always 200). The page asks it while waiting for an answer |
-| `GET /api/models` | Names of installed models, the model notebook and recommendations `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":bytes,"family":…,"params":billions,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…} or null,"notes":…,"researcher":…,"researched":time,"failed":bool,"manual":bool},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}` |
+| `GET /api/models` | Names of installed models, the model notebook and recommendations `{"models":[…],"catalog":[{"name":…,"capabilities":["completion","vision",…],"size":bytes,"family":…,"params":billions,"quantization":…,"context":…,"summary":…,"scores":{"coding":…,"chat":…,"japanese":…,"reasoning":…} or null,"notes":…,"researcher":…,"researched":time,"failed":bool,"manual":bool},…],"recommended":{"会話":{"name":…,"reason":…},"コーディング":{…}}}`. Models of ☁ providers are added to `models` too, with `"cloud":provider name` in `catalog` |
 | `PUT /api/models` | Edit the model notebook by hand `{"name":…,"summary":…,"scores":{…},"notes":…}` (with `"manual":false`, stop hand-editing and re-research next time) |
 | `GET /api/setup` | GPU memory and the recommended model `{"gpu":{"memory":GB,"source":"NVIDIA"/"Apple"/""},"recommended":{"name":…,"size":GB}}` |
 | `POST /api/models/pull` | Pull a model `{"name":…}` (administrator only). Streams one JSON per line (`{"status":…,"total":…,"completed":…}` or `{"error":…}`) and ends with `{"done":true}` |
@@ -496,6 +511,9 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `PUT・DELETE /api/mcp/NUMBER` | Change a server (only the items in the body); delete it (admins only; returns the list) |
 | `POST /api/mcp/NUMBER/test` | Connect to the server and return the tools given to the model `{"tools":[{"name":…,"description":…}, …]}` (admins only; 502 if it can't connect) |
 | `GET・PUT /api/conversations/NUMBER/mcp` | The MCP servers used in the conversation (in the shape of the list); choose again `{"servers":[numbers, …]}` |
+| `GET・POST /api/providers` | The list of ☁ cloud API providers `[{"id":…,"name":…,"url":…,"token":whether it has a key,"models":[…]}, …]` (the key itself is never returned); add one `{"name":…,"url":…,"token":…,"models":[…]}` (admins only; names can't contain `/` or `☁`; returns the list) |
+| `PUT・DELETE /api/providers/NUMBER` | Change a provider (only the fields in the body) or delete it (admins only; returns the list) |
+| `POST /api/providers/NUMBER/test` | Connect to the provider and return the usable models `{"models":["☁NAME/MODEL", …]}` (admins only; 502 if it can't connect) |
 | `GET・PUT・DELETE /api/rules/NUMBER` | Read the rule `{"id":…,"name":…,"content":…,"default":bool,"scene":…}`; change it (only the items in the body); delete it (it is detached from conversations) |
 | `GET /api/conversations/NUMBER/files` | The list of files in the sandbox's work folder (`作業/CONVERSATION_NUMBER`) `{"files":[{"path":…,"size":…,"modified":…,"dir":bool}, …],"truncated":bool}` (excluding `.git`; cloned repositories only by folder name; up to 500) |
 | `GET /api/conversations/NUMBER/files/PATH` | A file in the work folder (`Content-Disposition: attachment`; PDFs and images `inline` with `?view=1`) |
@@ -811,6 +829,16 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 4. **Versions are compared as numbers.** After dropping `v` and anything from `-`, they're split at `.` and compared as numbers from the front (`0.10.0` is newer than `0.9.3`).
 5. **Admin only.** Like `/api/restart`, `/api/update` is for the first account only. It's checked when the page starts and once a day, well under GitHub's API limit (60 an hour).
 
+### Cloud
+
+1. **Off by default.** Cloud APIs are used only when an admin adds a provider. ohanashi assumes it runs locally, so nothing leaves the machine until one is added.
+2. **Providers are added by admins.** Providers are kept in the shared database, and only admins can add, change or delete them. Keys are never returned to the page or the API. This is the same approach as MCP servers.
+3. **Model names carry ☁ and the provider.** They take the form `☁PROVIDER/MODEL` and are stored as-is in the conversation's model column. Model names can contain `/` (`org/model`), so provider names can't, and the name is split at the first `/`.
+4. **The Ollama library's request is reused.** The part that turns a conversation into a request ([詰替.suru](詰替.suru)) is unchanged; only turning it into the `/chat/completions` form and turning the streamed answer (SSE) into Ollama notifications are written in [雲.suru](雲.suru). Tool-call ids (`call_1` and so on) are numbered here.
+5. **Only the temperature is passed.** Ollama settings such as `num_ctx` aren't passed. The context-length meter estimates ☁ models with Ollama's default length too.
+6. **Capabilities are assumed to include tools and images.** OpenAI-compatible APIs have no capability list like `/api/show`, so ☁ models are always treated as able to use tools and images. With a model that can't, the provider's error is shown as-is. They aren't researched in the model book either.
+7. **Ollama's OpenAI-compatible routes aren't used.** The local Ollama is still spoken to with `/api/chat` through the library ([suru-lang/ollama](https://github.com/suru-lang/ollama)).
+
 ## Future candidates
 
 - Put the page's files into the executable so it can start from any folder
@@ -827,6 +855,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 - Documents: mix in keyword search (SQLite FTS5), read scanned pages with OCR, a vector index for large collections
 - MCP: run stdio servers in the sandbox, confirm before using tools that change things, use the servers' resources and prompts too
 - Voice: turn voice into text with a local speech model (whisper) so it never leaves the machine; choose the reading voice and speed
+- Cloud: set the context length and capabilities per provider, count tokens used per person, APIs that aren't OpenAI-compatible (such as Anthropic)
 - Login: skip the password with the Tailscale Serve identity (`Tailscale-User-Login`), more than one administrator, per-person GitHub tokens
 
 ## Code signing policy

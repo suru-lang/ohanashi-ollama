@@ -64,9 +64,11 @@ jobs:
           ~/go/bin/kumu 作る
           ~/go/bin/suruc 道具/偽Ollama.suru -o 出力/偽Ollama
           ~/go/bin/suruc 道具/偽MCP.suru -o 出力/偽MCP
+          ~/go/bin/suruc 道具/偽OpenAI.suru -o 出力/偽OpenAI
           ./出力/偽Ollama 11435 > 出力/偽Ollama.log 2>&1 &
           # 偽の MCP サーバーは job にしない(%1・%2… の番号をずらさないため)
           (./出力/偽MCP 11446 > 出力/偽MCP.log 2>&1 & echo $! > 出力/偽MCP.pid)
+          (./出力/偽OpenAI 11447 > 出力/偽OpenAI.log 2>&1 & echo $! > 出力/偽OpenAI.pid)
           OLLAMA_API_KEY=試し鍵 ./出力/ohanashi-ollama --ollama http://127.0.0.1:11435 --db 出力/試し.db --port 8090 --web-search http://127.0.0.1:11435/api/web_search --no-research > 出力/アプリ.log 2>&1 &
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8090/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8090 出力/アプリ.log
@@ -345,12 +347,47 @@ jobs:
           curl -s -X PUT -d '{"servers":[]}' $B/api/conversations/1/mcp | grep -Fx '[]'
           curl -s -X DELETE $B/api/mcp/1 | grep -Fx '[]'
           curl -s -o /dev/null -w '%{http_code}\n' -X DELETE $B/api/mcp/1 | grep -x 404
+          # ☁ クラウドの API(本文に別のポートの URL があるので $B を先に書く): 管理する人が OpenAI 互換の提供元を足すと、モデルが「☁提供元/モデル」で並ぶ。鍵は返さない
+          curl -s $B/api/providers | grep -Fx '[]'
+          curl -s $B/api/providers -X POST -d '{"name":"a/b","url":"http://127.0.0.1:11447/v1"}' | grep -F '名前に / と ☁ は使えません'
+          curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1/chat/completions","token":"違う"}' | grep -Fx '[{"id":1,"name":"偽","url":"http://127.0.0.1:11447/v1","token":true,"models":[]}]'
+          curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1"}' | grep -F '同じ名前の提供元があります'
+          curl -s -X POST $B/api/providers/1/test | grep -F '断られました(401)。鍵を確かめてください: bad key'
+          curl -s -X PUT -d '{"token":"雲鍵"}' $B/api/providers/1 > /dev/null
+          curl -s -X POST $B/api/providers/1/test | grep -Fx '{"models":["☁偽/gpt-偽","☁偽/org/偽-2"]}'
+          curl -s $B/api/models | grep -F '"☁偽/gpt-偽","☁偽/org/偽-2"]' | grep -F '{"name":"☁偽/org/偽-2","capabilities":["completion","tools","vision"],"cloud":"偽"}'
+          ! curl -s $B/api/providers | grep -F '雲鍵'
+          # 出すモデルを決めると、/models を読まずにそれだけを出す
+          curl -s -X PUT -d '{"models":["gpt-偽"]}' $B/api/providers/1 | grep -F '"models":["gpt-偽"]'
+          curl -s $B/api/models | grep -F '"☁偽/gpt-偽"]'
+          # 答えは SSE。考え・本文・使った数を、Ollama と同じ形で流す(指示も渡す)
+          curl -s -X PUT -d '{"model":"☁偽/org/偽-2"}' $B/api/conversations/1 | grep -F '"model":"☁偽/org/偽-2"'
+          curl -s -X POST -d '{"role":"user","content":"こんにちは"}' $B/api/conversations/1/messages > /dev/null
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | tee 出力/雲答え
+          grep -Fx '{"thinking":"考え中"}' 出力/雲答え
+          grep -F '{"content":"こんにちは [指示: ' 出力/雲答え
+          grep -F '{"stats":{"tokens":7,' 出力/雲答え
+          # 道具の呼び出しは切れ端をつないで渡し、道具の答えには呼び出しの番号(call_1)を付けて返す
+          curl -s -X POST -d '{"role":"user","content":"道具で呼んで"}' $B/api/conversations/1/messages > /dev/null
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | tee 出力/雲道具
+          grep -F '知らない道具です: echo' 出力/雲道具
+          grep -F '{"content":"道具の答え(call_1): ' 出力/雲道具
+          grep -F '道具 echo: {"text":"やとあ"}' 出力/アプリ.log
+          # 提供元の失敗は error で知らせる(stats は送らない)
+          curl -s -X POST -d '{"role":"user","content":"失敗して"}' $B/api/conversations/1/messages > /dev/null
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | tee 出力/雲失敗
+          grep -Fx '{"error":"偽の失敗"}' 出力/雲失敗
+          ! grep -F '"stats"' 出力/雲失敗
+          # 提供元を消すと、そのモデルの会話は答えられない
+          curl -s -X DELETE $B/api/providers/1 | grep -Fx '[]'
+          curl -s -o /dev/null -w '%{http_code}\n' -X DELETE $B/api/providers/1 | grep -x 404
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F '提供元『偽』がありません'
           curl -s -X PUT -d '{"model":"偽-大"}' $B/api/conversations/1 | grep -F '"model":"偽-大"'
           curl -s -X PUT -d '{"model":"偽"}' $B/api/conversations/1 | grep -F '"model":"偽"'
           curl -s -X DELETE $B/api/conversations/1 | grep -F '{"deleted":true}'
           # 会話を消すと添付も消える
           curl -s -o /dev/null -w '%{http_code}\n' $B/api/attachments/1 | grep -x 404
-          kill %1 %2 $(cat 出力/偽MCP.pid)
+          kill %1 %2 $(cat 出力/偽MCP.pid) $(cat 出力/偽OpenAI.pid)
       - name: モードと、モデル帳(調べもの・おすすめ・手直し)
         run: |
           ./出力/偽Ollama 11435 > 出力/偽Ollama2.log 2>&1 &
