@@ -209,6 +209,8 @@ jobs:
           curl -s -b $J -X POST http://127.0.0.1:8094/api/update | grep -F '{"updating":"9.9.9"}'
           for i in $(seq 180); do curl -s -o /dev/null http://127.0.0.1:8080/ && break; sleep 1; done
           cat 出力/アプリ更新.log
+          # 動いているもの(動かし直したアプリ・インストーラー・ollama)
+          tasklist | grep -iE 'ohanashi|setup|ollama|cmd' || true
           grep -F '新しい版を入れるので、終わります。' 出力/アプリ更新.log
           curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/ | grep -x 200
           ! curl -s -o /dev/null http://127.0.0.1:8094/

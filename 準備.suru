@@ -26,7 +26,7 @@
 
 文字列 を Ollama起動命令にする は 文字列 を 返す
 OS を Ollama起動命令にする とは
-  もし OS = 「Windows」 ならば 「if exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" (start "" /MIN "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" serve) else (start "" /MIN ollama serve)」
+  もし OS = 「Windows」 ならば 「if exist "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" (start "" /MIN "%LOCALAPPDATA%\Programs\Ollama\ollama.exe" serve) else (where ollama >nul 2>&1 && start "" /MIN ollama serve)」
   そうでなければ もし OS = 「Darwin」 ならば 「open -g -a Ollama >/dev/null 2>&1 || (ollama serve >/dev/null 2>&1 &)」
   そうでなければ 「(ollama serve >/dev/null 2>&1 &)」
 
