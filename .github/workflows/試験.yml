@@ -350,7 +350,7 @@ jobs:
           # ☁ クラウドの API(本文に別のポートの URL があるので $B を先に書く): 管理する人が OpenAI 互換の提供元を足すと、モデルが「☁提供元/モデル」で並ぶ。鍵は返さない
           curl -s $B/api/providers | grep -Fx '[]'
           curl -s $B/api/providers -X POST -d '{"name":"a/b","url":"http://127.0.0.1:11447/v1"}' | grep -F '名前に / と ☁ は使えません'
-          curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1/chat/completions","token":"違う"}' | grep -Fx '[{"id":1,"name":"偽","url":"http://127.0.0.1:11447/v1","token":true,"models":[]}]'
+          curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1/chat/completions","token":"違う"}' | grep -Fx '[{"id":1,"name":"偽","url":"http://127.0.0.1:11447/v1","token":true,"models":[],"prices":{"input":0,"output":0},"budget":0,"usage":{"input":0,"output":0,"usd":0}}]'
           curl -s $B/api/providers -X POST -d '{"name":"偽","url":"http://127.0.0.1:11447/v1"}' | grep -F '同じ名前の提供元があります'
           curl -s -X POST $B/api/providers/1/test | grep -F '断られました(401)。鍵を確かめてください: bad key'
           curl -s -X PUT -d '{"token":"雲鍵"}' $B/api/providers/1 > /dev/null
@@ -367,6 +367,19 @@ jobs:
           grep -Fx '{"thinking":"考え中"}' 出力/雲答え
           grep -F '{"content":"こんにちは [指示: ' 出力/雲答え
           grep -F '{"stats":{"tokens":7,' 出力/雲答え
+          # 費用メーター: 答えのたびに使った量(偽の OpenAI は 送 = 発言の数・受 7 トークン)を今月の行に足し、値段を決めたあとは額も足す。負の値は 0 にする
+          curl -s -X PUT -d '{"prices":{"input":2,"output":10},"budget":-1}' $B/api/providers/1 | grep -F '"prices":{"input":2,"output":10},"budget":0,'
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | tee 出力/雲答え2 | grep -F '{"stats":{"tokens":7,'
+          P1=$(sed -n 's/.*"prompt":\([0-9]*\).*/\1/p' 出力/雲答え | head -1)
+          P2=$(sed -n 's/.*"prompt":\([0-9]*\).*/\1/p' 出力/雲答え2 | head -1)
+          curl -s $B/api/providers | tee 出力/雲提供元
+          grep -F "\"usage\":{\"input\":$((P1 + P2)),\"output\":14,\"usd\":" 出力/雲提供元
+          U=$(sed -n 's/.*"usd":\([0-9.e+-]*\)}.*/\1/p' 出力/雲提供元)
+          awk -v u="$U" -v p="$P2" 'BEGIN { e = (p * 2 + 7 * 10) / 1000000; exit !(u - e < 1e-12 && e - u < 1e-12) }'
+          # 月の上限に届いていれば送らずに断る(上限を上げれば、また答える)
+          curl -s -X PUT -d '{"budget":0.00005}' $B/api/providers/1 | grep -F '"budget":5e-05,'
+          curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F '{"error":"☁ 偽 の今月の予算($0.00)を使い切りました'
+          curl -s -X PUT -d '{"budget":0}' $B/api/providers/1 > /dev/null
           # 道具の呼び出しは切れ端をつないで渡し、道具の答えには呼び出しの番号(call_1)を付けて返す
           curl -s -X POST -d '{"role":"user","content":"道具で呼んで"}' $B/api/conversations/1/messages > /dev/null
           curl -s -X POST -d '{"conversation":1}' $B/api/chat | tee 出力/雲道具
@@ -580,6 +593,28 @@ jobs:
           grep -F '{"notice":"⚠ モデルがファイルを作ったと書きましたが、作業フォルダにファイルができていないので、道具で作るように頼み直しています…"}' 出力/ふり答え
           grep -F '"content":"すみません、まだ作っていません"' 出力/ふり答え
           ! grep -F 'ファイルはできていません' 出力/ふり答え
+          # 作業役: 会話に作業役を決めると、会話のモデル(計画役)に delegate_task を渡す。作業役には作業札だけを渡し(答えの文は画面に流さない)、
+          # 終わったら、サーバーが完了条件と差分を砂場で動かして計画役に返す(偽の Ollama はそれをおうむ返しする)
+          curl -s $B/api/conversations/1/worker | grep -Fx '{"worker":""}'
+          curl -s -X PUT -d '{"worker":" 偽-大 "}' $B/api/conversations/1/worker | grep -Fx '{"worker":"偽-大"}'
+          curl -s $B/api/conversations/9/worker | grep -F 'その会話はありません'
+          curl -s -X POST -d '{"role":"user","content":"任せて"}' $B/api/conversations/1/messages > /dev/null
+          curl -s -X POST -d '{"conversation":1,"code":true}' $B/api/chat | tee 出力/委任答え
+          grep -F '{"running":"🔧 作業役(偽-大)に任せています: コードを書いて、hello.py で挨拶を出す"}' 出力/委任答え
+          grep -F '{"running":"🔧 作業役: 📝 hello.py"}' 出力/委任答え
+          grep -F '{"running":"🔧 作業役: $ python hello.py"}' 出力/委任答え
+          grep -F '"summary":"🔧 作業役 偽-大: コードを書いて、hello.py で挨拶を出す → ✅ 完了条件が通りました"' 出力/委任答え
+          grep -F -- '- 完了条件 `python hello.py | grep こんにちは`: 通りました(終了コード 0)' 出力/委任答え
+          grep -F -- '- 使った手数: 2 / 4' 出力/委任答え
+          grep -F '(git のリポジトリではないので、差分は出せません)' 出力/委任答え
+          ! grep -F '"content":"動"' 出力/委任答え
+          # /work の外の道は、作業役に渡さずに断る
+          curl -s -X POST -d '{"role":"user","content":"外に任せて"}' $B/api/conversations/1/messages > /dev/null
+          curl -s -X POST -d '{"conversation":1,"code":true}' $B/api/chat | grep -F '{"tool":{"name":"delegate_task","summary":"🔧 dir と files は /work の中の道にしてください(.. は使えません)。"}}'
+          # 作業役を外すと delegate_task は渡さない(偽の Ollama は道具を呼ばずにおうむ返しする)
+          curl -s -X PUT -d '{"worker":""}' $B/api/conversations/1/worker | grep -Fx '{"worker":""}'
+          curl -s -X POST -d '{"role":"user","content":"任せて"}' $B/api/conversations/1/messages > /dev/null
+          curl -s -X POST -d '{"conversation":1,"code":true}' $B/api/chat | grep -c delegate_task | grep -x 0
           # 会話を消すとコンテナも消える
           curl -s -X DELETE $B/api/conversations/1 | grep -F '{"deleted":true}'
           ! docker ps -a --format '{{.Names}}' | grep -x ohanashi-8092-1
