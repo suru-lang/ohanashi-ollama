@@ -47,8 +47,7 @@ jobs:
           # 新しいコミットは sum.golang.org がまだ読めず 404 になることがあるので、suru-lang のものは照合しない
           GONOSUMDB: github.com/suru-lang
         run: |
-          # Windows で依存のハッシュが 組.lock と合うようにした kumu(suru-lang/suru#274)。入ったら @main に戻す
-          go install github.com/suru-lang/suru/cmd/kumu@e675fe14c2b7c90d2b46f6d139ce20342a01ecdf
+          go install github.com/suru-lang/suru/cmd/kumu@main
           go install github.com/suru-lang/suru/cmd/suruc@main
       - name: 作る
         run: |
