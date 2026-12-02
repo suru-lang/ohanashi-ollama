@@ -291,6 +291,18 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 - ☁ の作業役も、その提供元の費用メーターと上限に数えます
 - 計画役が ☁ のモデルのときは、作業役・確認役・計画役の代わりがした分を節約として数えます: 同じトークンを計画役のモデルの値段で払った場合から、実際の額を引いたものです。作業ごとのまとめに「☁ 約 $… 節約」と出し、⚙ →「☁ クラウドの API」に、今月の節約、役割ごとの内訳、過去 30 日の棒グラフを出します。見積もりです
 
+### Claude Code から任せる
+
+Claude Code から、MCP で会話の 🔧 作業役に小さな作業を任せられます。計画と見直しは Claude Code がして、手元の Ollama の作業役がコードを書きます。Claude のサブスク(Pro/Max)でログインした Claude Code のままで使えます。Claude Code はそのまま使い、ohanashi は MCP の道具を足すだけです。サブスクの使用枠の一部を節約できます。
+
+1. 会話の ⚙ →「🧭 役割」で作業役(要るなら確認役も)を選び、「💻 砂場」で会話の作業フォルダにリポジトリを clone します
+2. ⚙ →「🔌 Claude Code からつなぐ」で「鍵を作る」を押します。鍵とコマンドを見せるのは、この1回だけです。リポジトリのフォルダ(ohanashi を起動したところから `作業/会話の番号/リポジトリ`)で `claude mcp add --transport http ohanashi http://ホスト:ポート/mcp --header "Authorization: Bearer 鍵"` を動かし、そこで `claude` を起動します
+3. Claude Code に、いつ使うとよいかの説明付きで、道具 `delegate_task` が渡ります。呼ぶたびに、「小さな作業を作業役に任せる」と同じように、会話の砂場で作業役が作業し、完了条件・`git diff`・確認役の結果を返します。作業役は同じフォルダを `/work` として見るので、変えたファイルはもう Claude Code のフォルダにあります
+
+- 鍵はあなたとその会話のものです。新しく作ると前の鍵は効かなくなり、「鍵を消す」でも効かなくなります
+- 作業役がいなければ、道具は「作業役がいません」と答えます。そのときは Claude Code が自分で作業します
+- 長い作業は、終わるまで要求をつないだままにします。Claude Code が先にあきらめるときは、`MCP_TOOL_TIMEOUT`(ミリ秒)を大きくしてください
+
 ### ウェブで調べる
 
 ウェブ検索には、自分で動かす [SearXNG](https://docs.searxng.org/) か、[Ollama の web 検索 API](https://docs.ollama.com/capabilities/web-search) を使います。両方あれば SearXNG を使います。どちらもないと「🌐 ウェブ」のボタンは押せません。
@@ -470,6 +482,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | [MCP.suru](MCP.suru) | MCP のクライアント(Streamable HTTP): サーバーをしまう、つなぐ、道具を並べて呼ぶ、モデルに渡す道具にする |
 | [雲.suru](雲.suru) | クラウドの API(OpenAI 互換): 提供元をしまう、モデルを並べる、Ollama のライブラリの依頼を `/chat/completions` に送り、流れる答えを Ollama の通知にする、月ごと・答えごとの使用量をしまい、月・週・5 時間の上限を確かめる |
 | [委任.suru](委任.suru) | `delegate_task`: 会話の役割(作業役・確認役・計画役の代わり)、道具の定義、呼び出しを作業札にする、ファイルを読む・完了条件と `git diff` を動かす台本、確認役への問いと判定、計画役に返す文 |
+| [MCP窓口.suru](MCP窓口.suru) | Claude Code のための MCP のサーバー: 人と会話ごとの鍵(SHA-256 でしまう)、JSON-RPC の要求を読む、`initialize`・`tools/list`(`delegate_task`)・`tools/call`・`ping` の答え |
 | [節約.suru](節約.suru) | 節約: 安いモデルに任せた分ごとに、会話の ☁ モデルならいくらか・実際はいくらかをしまい、今月・役割ごと・日ごとに足す |
 | [資料.suru](資料.suru) | 資料の集まり: 文の切り分け、埋め込みをしまう、コサイン類似度で探す、道具 `search_documents` |
 | [詰替.suru](詰替.suru) | 会話帳の会話と発言を、Ollama のライブラリの発言と依頼にする。送る量(トークン)を見積もる |
@@ -534,6 +547,8 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `GET・PUT /api/conversations/番号/mcp` | 会話で使う MCP サーバー(一覧の形)・選び直す `{"servers":[番号, …]}` |
 | `GET・PUT /api/conversations/番号/roles` | 会話の役割 `{"workers":[…],"reviewers":[…],"fallbacks":[…]}`: 作業役・確認役・計画役の代わりの候補のモデル。上限の内の最初のものを使う。`PUT` は本文にある項目だけ変える |
 | `GET・PUT /api/conversations/番号/worker` | 作業役の候補のはじめ `{"worker":モデルの名前}`。`PUT` は候補をそれ1つにする(`""` で外す) |
+| `GET・POST・DELETE /api/conversations/番号/connect` | Claude Code の鍵 `{"enabled":鍵があるか,"folder":会話の作業フォルダ,"token":""}`。`POST` は新しい鍵を作り(前の鍵は効かなくなる)、この1回だけ `token` で返す。`DELETE` は消す |
+| `POST /mcp` | Claude Code のための MCP(Streamable HTTP)。ログインの Cookie ではなく `Authorization: Bearer 鍵` で確かめる。`initialize`・`tools/list`・`tools/call`(`delegate_task`)・`ping` に JSON で答え、通知には `202`。鍵が違えば `401`、`GET` は `405` |
 | `GET・POST /api/providers` | ☁ クラウドの API の提供元の一覧 `[{"id":…,"name":…,"url":…,"token":鍵があるか,"models":[…],"prices":{"input":100 万トークンあたりの USD,"output":…},"budget":月の上限の USD(0 は限りなし),"budget_week":過去 7 日の上限の USD,"budget_5h":過去 5 時間の上限の USD,"usage":{"input":今月のトークン,"output":…,"usd":…,"usd_week":…,"usd_5h":…}}, …]`(鍵そのものは返さない)・足す `{"name":…,"url":…,"token":…,"models":[…],"prices":{…},"budget":…,"budget_week":…,"budget_5h":…}`(足すのは管理する人だけ。名前に `/` と `☁` は使えない。一覧を返す) |
 | `PUT・DELETE /api/providers/番号` | 提供元を直す(本文にある項目だけ)・消す(管理する人だけ。一覧を返す) |
 | `POST /api/providers/番号/test` | 提供元につないで、使えるモデル `{"models":["☁名前/モデル", …]}` を返す(管理する人だけ。つながらなければ 502) |
@@ -905,6 +920,14 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 1. **-1 は「モデルの上限」。** 会話の `文脈` の列は、0(Ollama の既定)と長さのほかに -1 をとる。送るときに、-1 をモデル帳のそのモデルの文脈の長さ(Ollama の `/api/show` から)に置き換えて `num_ctx` で送る。上限が分からなければ Ollama の既定にし、`num_ctx` を送らない。
 2. **送るたびに決める。** しまう値は -1 のままなので、右上でモデルを替えると次の答えから長さが替わる。`/api/threads/番号/context` も替えたモデルの上限を `limit` で返す(`"set":-1`)ので、目盛りの最大がすぐ変わる。
 3. **既定にはしない。** 長い文脈はメモリを多く使い、答えはじめるまで遅くなる。上限が 128K のモデルも多いので、⚙ で選んだときだけ使う。
+
+### MCP で Claude Code から
+
+1. **ohanashi が Claude Code を呼ぶのではなく、Claude Code が ohanashi を呼ぶ。** Claude のサブスクのログインは、Anthropic のアプリの中でしか使えません([Claude Code の legal and compliance のページ](https://code.claude.com/docs/en/legal-and-compliance)の「Authentication and credential use」)。そのため ohanashi はそれを使いません。代わりに、公式の Claude Code が ohanashi の MCP の道具を呼び、Ollama の作業役が作業します。
+2. **鍵は人と会話ごと。** `/mcp` はログインの Cookie を使いません。`Authorization: Bearer` の鍵でアカウントと会話が決まり、それで作業役・確認役・砂場も決まります。鍵は SHA-256 の写しだけを共帳の表 `窓鍵` にしまい、見せるのは1回だけです。
+3. **状態を持たず、JSON だけで答える。** `initialize`・`tools/list`・`tools/call`・`ping` に JSON で答え、通知には `202` を返します。`Mcp-Session-Id` も流れも使わないので、`GET` は `405` です。
+4. **同じフォルダを使う。** 作業役は会話の作業フォルダ(砂場の `/work`)で作業するので、Claude Code もそのフォルダで起動します。何も写し戻さず、結果の差分は、もう変わったところです。
+5. **節約は記録しない。** ohanashi は Claude Code の使用量を知らないので、節約のメーターは使いません。測るときは、任せたときと任せないときの Claude Code の `/usage` を比べます。
 
 ## 今後の候補
 

@@ -463,6 +463,7 @@ function 表示し直す() {
   本文に印付け();
   文脈読込();
   役割読込();
+  窓読込();
 }
 
 function 下へ() { 会話欄.scrollTop = 会話欄.scrollHeight; }
@@ -955,6 +956,46 @@ async function 役割保存(役, 群) {
   catch (e) { 知らせる(`役割を保存できませんでした(${e.message})`); }
   役割表示();
 }
+
+// --- Claude Code からつなぐ(#126) ---
+// 会話ごとの鍵(/api/conversations/番号/connect)。Claude Code は POST /mcp に、鍵を Authorization: Bearer で付けて delegate_task を呼ぶ
+
+async function 窓読込() {
+  const 番号 = 今 && 今.id;
+  $("窓欄").hidden = !番号;
+  if (!番号) return;
+  let j = null;
+  try { j = await API(`conversations/${番号}/connect`); } catch { /* 出さない */ }
+  if ((今 && 今.id) !== 番号 || !j) return; // 読んでいる間にほかの会話を開いた
+  窓表示(j);
+}
+
+function 窓表示(j) {
+  $("窓様子").textContent = j.enabled ? "鍵があります(つながる状態です)" : "鍵はまだありません";
+  $("窓作る").textContent = j.enabled ? "鍵を作り直す" : "鍵を作る";
+  $("窓外す").hidden = !j.enabled;
+  const 手順 = $("窓手順");
+  手順.hidden = !j.token;
+  if (!j.token) { 手順.textContent = ""; return; }
+  手順.textContent = [
+    "# ohanashi を起動したフォルダから、この会話の作業フォルダのリポジトリへ(砂場で clone したもの)",
+    `cd ${j.folder}/リポジトリの名前`,
+    "# Claude Code に足す(このフォルダだけで使えます)",
+    `claude mcp add --transport http ohanashi ${location.origin}${location.pathname.replace(/[^/]*$/, "")}mcp --header "Authorization: Bearer ${j.token}"`,
+    "claude",
+    "# この鍵は、もう見せません。なくしたら作り直してください",
+  ].join("\n");
+}
+
+async function 窓鍵(方法) {
+  if (!今) return;
+  if (方法 === "DELETE" && !confirm("この会話の鍵を消します。Claude Code からはつながらなくなります。")) return;
+  try { 窓表示(await API(`conversations/${今.id}/connect`, 方法)); }
+  catch (e) { 知らせる(`鍵を変えられませんでした(${e.message})`); }
+}
+
+$("窓作る").addEventListener("click", () => 窓鍵("POST"));
+$("窓外す").addEventListener("click", () => 窓鍵("DELETE"));
 
 // 答え(途中経過を除く)を会話のメモの終わりに足して保存し、⚙ を開いて見せる
 async function メモに足す(el) {

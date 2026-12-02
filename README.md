@@ -291,6 +291,18 @@ In a conversation that uses the sandbox, the conversation's model (the planner) 
 - A ☁ worker counts toward its provider's cost meter and budget
 - When the planner is a ☁ model, the work done by the worker, the reviewer and the planner's fallback is counted as savings: the same tokens priced at the planner's model, minus what they actually cost. The summary of each task shows "☁ 約 $… 節約" ("about $… saved"), and ⚙ → "☁ クラウドの API" shows this month's savings, the split by role, and a bar chart of the past 30 days. It is an estimate
 
+### Delegating from Claude Code
+
+Claude Code can hand small tasks to a conversation's 🔧 worker through MCP. Claude Code plans and reviews, and the worker on the local Ollama writes the code. This works with Claude Code signed in with a Claude subscription (Pro/Max): Claude Code is used as it is, and ohanashi only adds an MCP tool to it. It can save part of the subscription's usage limits.
+
+1. In a conversation, choose the worker (and if you like the reviewer) under ⚙ → "🧭 役割" ("roles"), and clone the repository into the conversation's work folder with "💻 砂場" ("sandbox")
+2. Under ⚙ → "🔌 Claude Code からつなぐ" ("connect from Claude Code"), press "鍵を作る" ("make a key"). The key and the commands are shown only this once. In the folder of the repository (`作業/CONVERSATION_NUMBER/REPOSITORY`, relative to where ohanashi was started), run `claude mcp add --transport http ohanashi http://HOST:PORT/mcp --header "Authorization: Bearer KEY"`, then start `claude` there
+3. Claude Code gets the tool `delegate_task` with a note on when to use it. Each call runs the worker in the conversation's sandbox, then the check, `git diff` and the reviewer, and returns them, just as in "Handing small tasks to a worker model". The worker sees the same folder as `/work`, so its changes are already in Claude Code's folder
+
+- The key belongs to you and that conversation. Making a new key stops the old one, and "鍵を消す" ("delete the key") stops it too
+- Without a worker, the tool answers that there is none. Claude Code then does the work itself
+- A long task keeps the request open until it ends. If Claude Code gives up too early, raise its `MCP_TOOL_TIMEOUT` (milliseconds)
+
 ### Searching the web
 
 Web search uses a self-hosted [SearXNG](https://docs.searxng.org/) or [Ollama's web search API](https://docs.ollama.com/capabilities/web-search). If both are available, SearXNG is used. With neither, the "🌐 ウェブ" button can't be pressed.
@@ -470,6 +482,7 @@ The fake OpenAI-compatible API ([道具/偽OpenAI.suru](道具/偽OpenAI.suru), 
 | [MCP.suru](MCP.suru) | The MCP client (Streamable HTTP): storing servers, connecting, listing and calling tools, and turning them into tools for the model |
 | [雲.suru](雲.suru) | Cloud APIs (OpenAI-compatible): storing providers, listing models, sending Ollama-library requests to `/chat/completions` and turning the streamed answer into Ollama notifications, recording usage per month and per answer, and checking the monthly, weekly and 5-hour budgets |
 | [委任.suru](委任.suru) | `delegate_task`: the conversation's roles (worker, reviewer, planner fallback), the tool definition, turning a call into a task card, the scripts that read the files and run the check and `git diff`, the reviewer's prompt and verdict, and the text returned to the planner |
+| [MCP窓口.suru](MCP窓口.suru) | The MCP server for Claude Code: keys per person and conversation (stored as SHA-256), reading JSON-RPC requests, and the answers to `initialize`, `tools/list` (`delegate_task`), `tools/call` and `ping` |
 | [節約.suru](節約.suru) | Savings: recording, for each piece of work handed to a cheaper model, what it would have cost on the conversation's ☁ model and what it cost, and adding them up for this month, by role and by day |
 | [資料.suru](資料.suru) | Document collections: cutting text into pieces, storing embeddings, searching by cosine similarity, and the tool `search_documents` |
 | [詰替.suru](詰替.suru) | Turns the log's conversations and messages into messages and requests of the Ollama library, and estimates the amount (tokens) sent |
@@ -534,6 +547,8 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `GET・PUT /api/conversations/NUMBER/mcp` | The MCP servers used in the conversation (in the shape of the list); choose again `{"servers":[numbers, …]}` |
 | `GET・PUT /api/conversations/NUMBER/roles` | The conversation's roles `{"workers":[…],"reviewers":[…],"fallbacks":[…]}`: candidate models for the worker, the reviewer and the planner's fallback. The first one under its budgets is used. `PUT` changes only the fields in the body |
 | `GET・PUT /api/conversations/NUMBER/worker` | The first worker candidate `{"worker":model name}`; `PUT` makes it the only candidate (`""` turns it off) |
+| `GET・POST・DELETE /api/conversations/NUMBER/connect` | The key for Claude Code `{"enabled":whether there is a key,"folder":the conversation's work folder,"token":""}`. `POST` makes a new key (the old one stops working) and returns it in `token` only this once; `DELETE` deletes it |
+| `POST /mcp` | MCP (Streamable HTTP) for Claude Code, with `Authorization: Bearer KEY` instead of the login cookie: `initialize`, `tools/list`, `tools/call` (`delegate_task`) and `ping` in JSON, `202` for notifications. A wrong key gets `401`, `GET` gets `405` |
 | `GET・POST /api/providers` | The list of ☁ cloud API providers `[{"id":…,"name":…,"url":…,"token":whether it has a key,"models":[…],"prices":{"input":USD per million tokens,"output":…},"budget":monthly USD (0 = none),"budget_week":USD for the past 7 days,"budget_5h":USD for the past 5 hours,"usage":{"input":tokens this month,"output":…,"usd":…,"usd_week":…,"usd_5h":…}}, …]` (the key itself is never returned); add one `{"name":…,"url":…,"token":…,"models":[…],"prices":{…},"budget":…,"budget_week":…,"budget_5h":…}` (admins only; names can't contain `/` or `☁`; returns the list) |
 | `PUT・DELETE /api/providers/NUMBER` | Change a provider (only the fields in the body) or delete it (admins only; returns the list) |
 | `POST /api/providers/NUMBER/test` | Connect to the provider and return the usable models `{"models":["☁NAME/MODEL", …]}` (admins only; 502 if it can't connect) |
@@ -905,6 +920,14 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 1. **-1 means "the model's limit".** The conversation's `文脈` column takes -1 besides 0 (Ollama's default) and a length. When sending, -1 is replaced by the model's context length in the model notebook (from Ollama's `/api/show`), and that is sent as `num_ctx`. If the limit is unknown, it falls back to Ollama's default and `num_ctx` isn't sent.
 2. **Resolved each time it is sent.** The stored value stays -1, so switching models at the top right changes the length from the next answer, and `/api/threads/NUMBER/context` returns the new model's limit as `limit` (with `"set":-1`), so the meter's maximum changes right away.
 3. **Not the default.** A long context uses more memory and makes answers start later, and models with 128K limits are common, so it is only used when chosen in ⚙.
+
+### Claude Code over MCP
+
+1. **Claude Code calls ohanashi, not the other way.** A Claude subscription's login may only be used in Anthropic's own apps ("Authentication and credential use" in [Claude Code's legal and compliance page](https://code.claude.com/docs/en/legal-and-compliance)), so ohanashi never uses it. Instead the official Claude Code calls ohanashi's MCP tool, and the worker on Ollama does the work.
+2. **A key per person and conversation.** `/mcp` doesn't use the login cookie. The `Authorization: Bearer` key decides the account and the conversation, and with them the worker, the reviewer and the sandbox. Only the key's SHA-256 is stored (table `窓鍵` in the shared database), and the key is shown once.
+3. **Stateless, JSON only.** The server answers `initialize`, `tools/list`, `tools/call` and `ping` with JSON, and `202` to notifications. It doesn't use `Mcp-Session-Id` or send a stream, so `GET` gets `405`.
+4. **Same folder for both.** The worker works in the conversation's work folder (`/work` in the sandbox), so Claude Code is started in that folder too. Nothing is copied back, and the diff in the result is what already changed.
+5. **No savings are recorded.** ohanashi doesn't know Claude Code's usage, so the savings meter isn't used. To measure, compare Claude Code's `/usage` with and without delegating.
 
 ## Future candidates
 
