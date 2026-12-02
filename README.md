@@ -302,6 +302,8 @@ Claude Code can hand small tasks to a conversation's 🔧 worker through MCP. Cl
 - The key belongs to you and that conversation. Making a new key stops the old one, and "鍵を消す" ("delete the key") stops it too
 - Without a worker, the tool answers that there is none. Claude Code then does the work itself
 - A long task keeps the request open until it ends. If Claude Code gives up too early, raise its `MCP_TOOL_TIMEOUT` (milliseconds)
+- Every delegated task is recorded: the time, where it came from (Claude Code, or the planner model in the page), the worker, the goal, the steps, the worker's tokens, the check's exit code, the reviewer's verdict and the seconds (`GET /api/delegations`)
+- To estimate how much Claude Code's usage went down, run `python3 道具/委任集計.py` in the folder where ohanashi runs, after using it as usual for a week or more. It reads Claude Code's own records (`~/.claude/projects/…/*.jsonl`, with the tokens of every answer) and the delegation records, and compares Claude's usage per prompt in sessions that delegated with sessions that did not (`--days 14`, `--db ohanashi.利用者2.db --work 作業/利用者2` for other accounts, `--all`, `--json`)
 
 ### Searching the web
 
@@ -453,6 +455,7 @@ node 道具/通知試験.js        # tests of the notification contents and tab-
 node 道具/文脈試験.js        # tests of the context-length meter (estimate, levels, choices)
 node 道具/声試験.js          # tests of making and splitting the text to read aloud
 python3 道具/文書試験.py     # tests of Excel and PowerPoint in the sandbox's 文書.py (needs pandoc, openpyxl and python-pptx)
+python3 道具/委任集計試験.py  # tests of 道具/委任集計.py (adding up Claude Code's records and the delegation records)
 ```
 
 Instead of a real LLM, a fake Ollama returning fixed answers ([道具/偽Ollama.suru](道具/偽Ollama.suru)) lets you run and check everything.
@@ -549,6 +552,7 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `GET・PUT /api/conversations/NUMBER/worker` | The first worker candidate `{"worker":model name}`; `PUT` makes it the only candidate (`""` turns it off) |
 | `GET・POST・DELETE /api/conversations/NUMBER/connect` | The key for Claude Code `{"enabled":whether there is a key,"folder":the conversation's work folder,"token":""}`. `POST` makes a new key (the old one stops working) and returns it in `token` only this once; `DELETE` deletes it |
 | `POST /mcp` | MCP (Streamable HTTP) for Claude Code, with `Authorization: Bearer KEY` instead of the login cookie: `initialize`, `tools/list`, `tools/call` (`delegate_task`) and `ping` in JSON, `202` for notifications. A wrong key gets `401`, `GET` gets `405` |
+| `GET /api/delegations?days=N` | Delegated tasks of the past N days (default 30, only your own) `{"delegations":[{"time":…,"conversation":…,"from":"Claude Code" or the planner model,"worker":…,"goal":…,"steps":…,"max_steps":…,"prompt_tokens":…,"output_tokens":…,"exit":…,"review":"ok" / "ng" / "?" / "","seconds":…}, …]}` |
 | `GET・POST /api/providers` | The list of ☁ cloud API providers `[{"id":…,"name":…,"url":…,"token":whether it has a key,"models":[…],"prices":{"input":USD per million tokens,"output":…},"budget":monthly USD (0 = none),"budget_week":USD for the past 7 days,"budget_5h":USD for the past 5 hours,"usage":{"input":tokens this month,"output":…,"usd":…,"usd_week":…,"usd_5h":…}}, …]` (the key itself is never returned); add one `{"name":…,"url":…,"token":…,"models":[…],"prices":{…},"budget":…,"budget_week":…,"budget_5h":…}` (admins only; names can't contain `/` or `☁`; returns the list) |
 | `PUT・DELETE /api/providers/NUMBER` | Change a provider (only the fields in the body) or delete it (admins only; returns the list) |
 | `POST /api/providers/NUMBER/test` | Connect to the provider and return the usable models `{"models":["☁NAME/MODEL", …]}` (admins only; 502 if it can't connect) |
@@ -927,7 +931,8 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 2. **A key per person and conversation.** `/mcp` doesn't use the login cookie. The `Authorization: Bearer` key decides the account and the conversation, and with them the worker, the reviewer and the sandbox. Only the key's SHA-256 is stored (table `窓鍵` in the shared database), and the key is shown once.
 3. **Stateless, JSON only.** The server answers `initialize`, `tools/list`, `tools/call` and `ping` with JSON, and `202` to notifications. It doesn't use `Mcp-Session-Id` or send a stream, so `GET` gets `405`.
 4. **Same folder for both.** The worker works in the conversation's work folder (`/work` in the sandbox), so Claude Code is started in that folder too. Nothing is copied back, and the diff in the result is what already changed.
-5. **No savings are recorded.** ohanashi doesn't know Claude Code's usage, so the savings meter isn't used. To measure, compare Claude Code's `/usage` with and without delegating.
+5. **No savings are recorded.** ohanashi doesn't know Claude Code's usage, so the savings meter isn't used. It is measured from Claude Code's own records instead (next item).
+6. **Measured from both sides' records.** ohanashi records each delegated task (table `委任記録` in your own database). `道具/委任集計.py` adds up Claude Code's tokens per session from its `.jsonl` records (each answer once, including subagents), weighted by the ratio of API prices (input 1, cache write 1.25, cache read 0.1, output 5) as a stand-in for the subscription's limits, whose exact counting isn't published. It compares the usage per prompt of sessions with and without `delegate_task`. `/usage` alone depends too much on how much work was done that week.
 
 ## Future candidates
 
