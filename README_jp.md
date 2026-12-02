@@ -201,7 +201,7 @@ kumu 実行 -- --port 9000 --db ~/おはなし.db
 
 - 75% を超えると色が変わり、100% を超えると「入りきらないので、前の発言が読まれません」と出ます。送ることはできます
 - 答えのあとに、送った量が文脈の半分を超えていたら「このスレッドは長くなりました」、ほぼいっぱいなら前の発言が読まれていないおそれがあると出します
-- ⚙ の「📏 文脈の長さ(num_ctx)」で、会話ごとに長さを選べます(モデルの上限まで)。「Ollama の既定」なら `num_ctx` を送りません。長くすると前の発言まで読めますが、メモリを多く使い、答えはじめるまで遅くなります
+- ⚙ の「📏 文脈の長さ(num_ctx)」で、会話ごとに長さを選べます(モデルの上限まで)。「Ollama の既定」なら `num_ctx` を送りません。「モデルの上限に合わせる」なら、右上で選んだモデルに長さが付いていきます。モデルを替えるとすぐ目盛りの最大が変わり、次の答えからそのモデルの上限を `num_ctx` で送ります。長くすると前の発言まで読めますが、メモリを多く使い、答えはじめるまで遅くなります
 - Ollama の側で既定の長さを変えている(`OLLAMA_CONTEXT_LENGTH` など)ときは、`--ollama-context` か `OLLAMA_CONTEXT_LENGTH` で同じ長さを渡すと、目盛りが合います
 
 ### 会話を書き出す
@@ -517,7 +517,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `GET /api/conversations` | 会話の一覧(新しく話した順。`"threads"` はスレッドの数) |
 | `POST /api/search` | 題か発言に言葉を含むスレッド `{"q":…}` → `[{"id":会話,"thread":スレッド,"title":…,"threadTitle":…,"snippet":…}, …]` |
 | `POST /api/conversations` | 会話を1つ目のスレッドといっしょに作る `{"model":…,"mode":"会話"か"コーディング","rules":[決まりの番号, …]}`(`rules` を省くと、既定の決まりとモードの場面の決まりを付ける。`model` を省くと、モデル帳のおすすめ) |
-| `GET・PUT・DELETE /api/conversations/番号` | 会話の中身(設定と `"threads":[{"id":…,"title":…,"updated":…}]`)を読む・題とモデルと指示と温度と砂場のネットワーク(`"network":真偽`)と GitHub のリポジトリ(`"repos":[{"repo":…,"write":真偽}]`)とメモ(`"memo":…`、8000 文字まで)とモード(`"mode":…`、変えると場面の決まりを付け直す)と付ける決まり(`"rules":[決まりの番号, …]`、この順にまとめる)と文脈の長さ(`"context":トークン`、0 なら Ollama の既定)を変える・消す(スレッドと発言も消える) |
+| `GET・PUT・DELETE /api/conversations/番号` | 会話の中身(設定と `"threads":[{"id":…,"title":…,"updated":…}]`)を読む・題とモデルと指示と温度と砂場のネットワーク(`"network":真偽`)と GitHub のリポジトリ(`"repos":[{"repo":…,"write":真偽}]`)とメモ(`"memo":…`、8000 文字まで)とモード(`"mode":…`、変えると場面の決まりを付け直す)と付ける決まり(`"rules":[決まりの番号, …]`、この順にまとめる)と文脈の長さ(`"context":トークン`、0 なら Ollama の既定、-1 ならモデルの上限に合わせる)を変える・消す(スレッドと発言も消える) |
 | `GET・POST /api/rules` | 決まりの一覧 `[{"id":…,"name":…,"default":真偽,"length":文字数,"updated":…,"uses":付けている会話の数,"scene":場面}, …]`・決まりを作る `{"name":…,"content":…,"scene":""か"いつも"か"会話"か"コーディング"}`(前の `"default":真偽` も使える)(名前は 100 文字、中身は 8000 文字まで) |
 | `GET・POST・PUT /api/memories` | 会話をまたぐ記憶 `{"enabled":真偽,"memories":[{"id":…,"content":…,"conversation":覚えた会話(手で足したものは 0),"updated":…}, …]}` を読む・足す `{"content":…}`(500 字まで)・使うかを変える `{"enabled":真偽}`(どれも一覧を返す) |
 | `PUT・DELETE /api/memories/番号` | 記憶を書きかえる `{"content":…}`・消す(どちらも一覧を返す) |
@@ -544,7 +544,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `POST /api/threads/番号/messages` | 発言を足す `{"role":"user"か"assistant","content":…}`。問いには `"attachments":[{"kind":"image","name":…,"type":"image/jpeg","data":"base64…"}, {"kind":"text","name":…,"type":…,"text":…,"pages":…}]` を添えられる。スレッドの中身の発言には、添えたものの目録 `"attachments":[{"id":…,"kind":…,"name":…,"type":…,"pages":…,"chars":…}]` が付く |
 | `GET /api/attachments/番号` | 添えたもの。画像はそのファイル、文書は取り出した文(`text/plain`) |
 | `DELETE /api/threads/番号/last-answer` | 最後の答えを消す(作り直すとき) |
-| `GET /api/threads/番号/context` | 次に送る量の見積もりと文脈の長さ `{"limit":使う長さ,"set":会話の num_ctx(0 なら送らない),"default":Ollama の既定,"max":モデルの上限(分からなければ 0),"estimate":見積もったトークンの数,"prompt":前の答えで送ったトークンの数}` |
+| `GET /api/threads/番号/context` | 次に送る量の見積もりと文脈の長さ `{"limit":使う長さ,"set":会話の num_ctx(0 なら送らない。-1 ならモデルの上限に合わせる),"default":Ollama の既定,"max":モデルの上限(分からなければ 0),"estimate":見積もったトークンの数,"prompt":前の答えで送ったトークンの数}` |
 | `GET /api/conversations/番号/export`・`GET /api/threads/番号/export` | 会話(かスレッドだけ)を書き出す。はじめは Markdown(`text/markdown`)、`?format=json` なら JSON `{"format":"ohanashi-export","version":1,"conversation":{会話の中身。"threads" はスレッドの中身の並び},"rules":[{"id":…,"name":…,"content":…}, …]}`。`?progress=1` なら答えの途中経過も入れる。`Content-Disposition: attachment` で、ファイルの名前は会話の題 |
 | `POST /api/conversations/番号/messages`・`DELETE /api/conversations/番号/last-answer` | 前の版の道。会話の一番新しく作ったスレッドに発言を足す・最後の答えを消して、スレッドの中身を返す |
 | `GET /ws`(WebSocket) | `{"thread":番号}` が届くたびに、そのスレッドの発言を会話の設定で Ollama へ送り、答えを流す(`{"conversation":番号}` だけなら、その会話の一番新しいスレッド)。`"summary":true` なら、スレッドのまとめを流す(しまわない)。`"web":true` も付いていれば、先にウェブで調べる。`"code":true` なら砂場の道具を、`"github":true` なら GitHub の道具を渡す。ウェブ検索が使えて、モデルが道具を使えれば、いつもウェブの道具を渡す |
@@ -897,6 +897,12 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 2. **前の起動の仕方でも動く。** `--github-repos` を付けても値ごと読み飛ばすので、付けていたショートカットやスクリプトもそのまま起動する。
 3. **GitHub はいつも使える。** 鍵がなくても公開のリポジトリは読める(1時間に 60 回まで)ので、鍵も一覧もないときも 🐙 を使える。
 4. **読むだけ・読み書きは会話ごとのまま。** これまでどおり、リポジトリごとに「読むだけ」か「読み書き」を選んで足す。読み書きのものは確かめずに書き、読むだけのものには書かない。
+
+### モデルに合わせる文脈の長さ
+
+1. **-1 は「モデルの上限」。** 会話の `文脈` の列は、0(Ollama の既定)と長さのほかに -1 をとる。送るときに、-1 をモデル帳のそのモデルの文脈の長さ(Ollama の `/api/show` から)に置き換えて `num_ctx` で送る。上限が分からなければ Ollama の既定にし、`num_ctx` を送らない。
+2. **送るたびに決める。** しまう値は -1 のままなので、右上でモデルを替えると次の答えから長さが替わる。`/api/threads/番号/context` も替えたモデルの上限を `limit` で返す(`"set":-1`)ので、目盛りの最大がすぐ変わる。
+3. **既定にはしない。** 長い文脈はメモリを多く使い、答えはじめるまで遅くなる。上限が 128K のモデルも多いので、⚙ で選んだときだけ使う。
 
 ## 今後の候補
 
