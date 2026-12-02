@@ -652,12 +652,12 @@ jobs:
           T=$(curl -s -X POST $B/api/conversations/1/connect | sed -n 's/.*"token":"\(ohk_[0-9a-f]*\)".*/\1/p')
           [ ${#T} = 68 ]
           curl -s $B/api/conversations/1/connect | grep -F '"enabled":true,' | grep -F '"token":""'
-          mcp() { command curl -s -X POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -d "$1" http://127.0.0.1:8090/mcp; }
-          [ "$(command curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' http://127.0.0.1:8090/mcp)" = 401 ]
-          [ "$(command curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Authorization: Bearer ohk_違う' -d '{}' http://127.0.0.1:8090/mcp)" = 401 ]
-          [ "$(command curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $T" http://127.0.0.1:8090/mcp)" = 405 ]
+          mcp() { command curl -s -X POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -d "$1" $B/mcp; }
+          [ "$(command curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' $B/mcp)" = 401 ]
+          [ "$(command curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Authorization: Bearer ohk_違う' -d '{}' $B/mcp)" = 401 ]
+          [ "$(command curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $T" $B/mcp)" = 405 ]
           mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}' | grep -F '"serverInfo":{"name":"ohanashi",'
-          [ "$(command curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' http://127.0.0.1:8090/mcp)" = 202 ]
+          [ "$(command curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' $B/mcp)" = 202 ]
           mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | grep -F '"tools":[{"name":"delegate_task",'
           mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"delegate_task","arguments":{"goal":"コードを書いて、hello.py で挨拶を出す","check":"python hello.py | grep こんにちは","max_steps":4}}}' | tee 出力/窓答え
           grep -F '"id":3,"result":{"content":[{"type":"text","text":"作業役(偽-大)の結果' 出力/窓答え
@@ -667,11 +667,11 @@ jobs:
           mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"x","arguments":{}}}' | grep -F '"isError":true'
           # 鍵を作り直すと前の鍵は効かない。消すとつながらない
           T2=$(curl -s -X POST $B/api/conversations/1/connect | sed -n 's/.*"token":"\(ohk_[0-9a-f]*\)".*/\1/p')
-          [ "$(command curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -d '{"jsonrpc":"2.0","id":1,"method":"ping"}' http://127.0.0.1:8090/mcp)" = 401 ]
+          [ "$(command curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -d '{"jsonrpc":"2.0","id":1,"method":"ping"}' $B/mcp)" = 401 ]
           T=$T2
           mcp '{"jsonrpc":"2.0","id":5,"method":"ping"}' | grep -Fx '{"jsonrpc":"2.0","id":5,"result":{}}'
           curl -s -X DELETE $B/api/conversations/1/connect | grep -F '"enabled":false,'
-          [ "$(command curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -d '{"jsonrpc":"2.0","id":1,"method":"ping"}' http://127.0.0.1:8090/mcp)" = 401 ]
+          [ "$(command curl -s -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -d '{"jsonrpc":"2.0","id":1,"method":"ping"}' $B/mcp)" = 401 ]
           # /work の外の道は、作業役に渡さずに断る
           curl -s -X POST -d '{"role":"user","content":"外に任せて"}' $B/api/conversations/1/messages > /dev/null
           curl -s -X POST -d '{"conversation":1,"code":true}' $B/api/chat | grep -F '{"tool":{"name":"delegate_task","summary":"🔧 dir と files は /work の中の道にしてください(.. は使えません)。"}}'
