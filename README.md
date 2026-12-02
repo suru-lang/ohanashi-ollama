@@ -263,6 +263,8 @@ From `curl` and so on, export with `GET /api/conversations/NUMBER/export` (`?for
 
 Under ⚙, "☁ クラウドの API" ("cloud APIs") holds OpenAI-compatible APIs (OpenAI, OpenRouter, Groq, Together and others that answer at `/chat/completions`). There are none at first, and without any, ohanashi runs only on the local Ollama as before.
 
+Cloud APIs are used with a pay-as-you-go **API key** from each provider (for Claude, a key from the Claude Console through Anthropic's OpenAI-compatible endpoint). Logins of subscriptions such as Claude.ai (Pro/Max) or ChatGPT are not supported: providers allow those only in their own apps, so putting them in another app breaks their terms. Each provider's terms apply as they are. Some free tiers use what you send to improve their models (for example the unpaid tier of the Gemini API), so don't send code or data you need to keep private there.
+
 1. An admin writes a name (e.g. `OpenAI`), a URL (e.g. `https://api.openai.com/v1`) and an API key under ⚙ → "☁ クラウドの API", optionally the model names to show (separated by spaces or "、"), and presses "足す" ("add"). Adding connects and lists the usable models, like "試す" ("test") (without model names, all of `GET /models`)
 2. The model menu shows `☁NAME/MODEL` (e.g. `☁OpenAI/gpt-4o-mini`). Choosing one sends that conversation's messages to that provider's API
 
