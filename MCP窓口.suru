@@ -1,0 +1,202 @@
+# MCP窓口: ohanashi が MCP のサーバー(Streamable HTTP)になり、Claude Code などから delegate_task を受ける(#126)
+#   db に 番 を 会話 で 今 から 窓鍵作成する    … 人と会話の新しい鍵(1回だけ見せる)。前の鍵は消す。帳には SHA-256 の写しだけをしまう
+#   db から 番 を 会話 で 窓鍵削除する          … 鍵を消す
+#   db から 番 を 会話 で 窓鍵有確認する        … 鍵があるか
+#   db から 鍵 を 窓鍵引当する                  … 鍵の人と会話(窓先 の 有無)
+#   値 を 持参鍵取出する                       … 見出し Authorization の「Bearer 鍵」から鍵を取り出す(純粋)
+#   文 を 窓要求読取する                       … JSON-RPC の要求を読む(純粋)
+#   要 を 窓答えにする                         … tools/call のほかの答えの JSON(通知なら JSON無。純粋)
+#   要 に 文 と 誤 を 道具答えにする           … tools/call の答えの JSON(純粋)
+# 鍵は1つの人(アカウント)と1つの会話のもの。作業役・確認役はその会話の役割表から選び、作業はその会話の砂場(作業/会話の番号 = /work)でする。
+# Mcp-Session-Id は使わない(状態を持たないサーバー)。GET(サーバーからの流れ)は 405 を返す
+
+「標準」 を 読み込んで 使う
+「JSON」 を 読み込んで 使う
+「SQLite」 を 読み込んで 使う
+「ハッシュ」 を 読み込む
+「乱数」 を 読み込む
+
+# 鍵の行き先: 人 は利用者の番号、名 はその名前、会話番号 は会話の番号
+窓先 とは 人 は 数 で 名 は 文字列 で 会話番号 は 数 の 組
+
+# JSON-RPC の要求: 番 は id(通知なら JSON無)、方法 は method、道具名 と 引数 は tools/call の params.name と params.arguments、版 は initialize の protocolVersion、
+# 読めた は本文が JSON の物として読めたか
+窓要求 とは 番 は JSON で 方法 は 文字列 で 道具名 は 文字列 で 引数 は JSON で 版 は 文字列 で 読めた は 真偽 の 組
+
+既定版 とは 「2025-06-18」
+# 答える版(要求の版がこのどれかなら、その版で答える)
+版群 とは 「2025-06-18」 と 「2025-03-26」 と 「2024-11-05」
+
+# --- 鍵 ---
+
+表文 とは 「CREATE TABLE IF NOT EXISTS 窓鍵 (写し TEXT PRIMARY KEY, 利用者 INTEGER NOT NULL, 会話 INTEGER NOT NULL, 作成 REAL NOT NULL)」
+
+文字列 を 鍵写しにする は 文字列 を 返す
+鍵 を 鍵写しにする とは 鍵 を バイト列にして ハッシュ内のSHA256にして ハッシュ内の十六進表記にする
+
+SQLite接続 に 数 を 数 で 数 から 窓鍵作成する は 文字列 を 返す 入出力動作
+db に 番 を 会話 で 今 から 窓鍵作成する とは 以下の入出力手順です
+  db から 番 を 会話 で 窓鍵削除する
+  鍵 とは 「ohk_」 + （（32 を 乱数内の乱数バイト列取得した 結果） を ハッシュ内の十六進表記にする）
+  db に 「INSERT INTO 窓鍵 (写し, 利用者, 会話, 作成) VALUES (?, ?, ?, ?)」 を （（（鍵 を 鍵写しにする） の SQL文字列） と （番 の SQL数） と （会話 の SQL数） と （今 の SQL数）） で SQLite差込実行する
+  鍵 を 結果にする
+  以上です
+
+SQLite接続 から 数 を 数 で 窓鍵削除する は 数 を 返す 入出力動作
+db から 番 を 会話 で 窓鍵削除する とは 以下の入出力手順です
+  db に 表文 を SQLite実行する
+  db に 「DELETE FROM 窓鍵 WHERE 利用者 = ? AND 会話 = ?」 を （（番 の SQL数） と （会話 の SQL数）） で SQLite差込実行する
+  以上です
+
+SQLite接続 から 数 を 数 で 窓鍵有確認する は 真偽 を 返す 入出力動作
+db から 番 を 会話 で 窓鍵有確認する とは 以下の入出力手順です
+  db に 表文 を SQLite実行する
+  行群 とは db に 「SELECT 1 FROM 窓鍵 WHERE 利用者 = ? AND 会話 = ?」 を （（番 の SQL数） と （会話 の SQL数）） で SQLite差込問合した 結果
+  （行群 ≠ 空） を 結果にする
+  以上です
+
+SQLite接続 から 文字列 を 窓鍵引当する は 窓先 の 有無 を 返す 入出力動作
+db から 鍵 を 窓鍵引当する とは 以下の入出力手順です
+  db に 表文 を SQLite実行する
+  行群 とは db に 「SELECT k.利用者, u.名前, k.会話 FROM 窓鍵 k JOIN 利用者 u ON u.番号 = k.利用者 WHERE k.写し = ?」 を
+      （（（鍵 を 鍵写しにする） の SQL文字列） だけ） で SQLite差込問合した 結果
+  もし 鍵 = 「」 または 行群 = 空 ならば 無 を 結果にする そうでなければ （（行群 の 先頭） を 窓先行にする） の 有 を 結果にする
+  以上です
+
+SQL値 の リスト を 窓先行にする は 窓先 を 返す
+行 を 窓先行にする とは 人 は （（行 の 先頭） を 行数にする） で 名 は （（行 から 2 を 番目取得する） を 行文字列にする） で 会話番号 は （（行 の 最後） を 行数にする） の 窓先
+
+SQL値 を 行数にする は 数 を 返す
+（n という SQL数） を 行数にする とは n
+v を 行数にする とは 0
+
+SQL値 を 行文字列にする は 文字列 を 返す
+（s という SQL文字列） を 行文字列にする とは s
+v を 行文字列にする とは 「」
+
+# 見出し Authorization の値から鍵(Bearer のほかは「」)
+文字列 を 持参鍵取出する は 文字列 を 返す
+値 を 持参鍵取出する とは もし 素 が 「Bearer 」 で 先頭一致である ならば （素 から 7 を 先頭削除する） を 空白除去する そうでなければ 「」
+ただし 素 とは 値 を 空白除去する
+例えば （「Bearer ohk_ab 」 を 持参鍵取出する） は 「ohk_ab」 です
+例えば （「Basic xx」 を 持参鍵取出する） は 「」 です
+
+# --- 要求 ---
+
+JSON を 文字値取得する は 文字列 を 返す
+（s という JSON文字列） を 文字値取得する とは s
+v を 文字値取得する とは 「」
+
+文字列 を 窓要求読取する は 窓要求 を 返す
+文 を 窓要求読取する とは もし （文 を JSON解析する） が
+  （j という 成功） ならば j を 窓要求にする
+  そうでなければ 番 は JSON無 で 方法 は 「」 で 道具名 は 「」 で 引数 は JSON無 で 版 は 「」 で 読めた は 偽 の 窓要求
+例えば （（「{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"delegate_task","arguments":{"goal":"a"}}}」 を 窓要求読取する） の 道具名） は 「delegate_task」 です
+例えば （（「x」 を 窓要求読取する） の 読めた） は 偽 です
+
+JSON を 窓要求にする は 窓要求 を 返す
+j を 窓要求にする とは 番 は （j から 「id」 を JSON取得する） で 方法 は （（j から 「method」 を JSON取得する） を 文字値取得する） で
+    道具名 は （（引 から 「name」 を JSON取得する） を 文字値取得する） で 引数 は （引 から 「arguments」 を JSON取得する） で
+    版 は （（引 から 「protocolVersion」 を JSON取得する） を 文字値取得する） で 読めた は 真 の 窓要求
+ただし 引 とは j から 「params」 を JSON取得する
+
+# 通知(id がない)は答えない
+窓要求 が 通知である は 真偽 を 返す
+要 が 通知である とは 要 の 読めた かつ 要 の 番 = JSON無
+
+# --- 答え ---
+
+# Claude Code に、いつ任せるとよいかを伝える
+案内文 とは 「ohanashi runs small coding tasks on a local model (Ollama), so that you use less of your own usage. 」 +
+    「Hand it small, self-contained tasks that have a check command: a function and its tests, a fix for a failing test, a mechanical change in one or two files. 」 +
+    「The worker does not see your conversation, so write everything it needs in goal and context. 」 +
+    「It edits the files in your working folder; read the returned check result and diff, and fix or delegate again if needed. Keep design, research and changes across many files to yourself.」
+
+道具定義 とは 以下の【JSON物】です
+  「name」 は 「delegate_task」
+  「description」 は 道具説明文
+  「inputSchema」 は 入力型
+  「annotations」 は
+    「readOnlyHint」 は 偽
+    「destructiveHint」 は 偽
+以上です
+
+道具説明文 とは 「Hand one small, self-contained coding task to ohanashi's worker model (a local model on Ollama), which edits the files itself. 」 +
+    「The worker does not see this conversation: put everything it needs in goal and context (the rules to follow, the names and types of the functions it must use or keep, the parts of files that matter). 」 +
+    「The server adds the content of the listed files. After the worker stops, the server runs check and returns its exit code and output, the changed files and the git diff, and the worker's note. 」 +
+    「The worker sees ohanashi's work folder of the conversation as /work; give dir as the name of the folder you were started in (the repository), and files relative to dir. 」 +
+    「Review the result. If the check failed or the diff is wrong, call delegate_task again with what to fix, or fix it yourself. Split big work into several tasks, one at a time, each with its own check.」
+
+入力型 とは もし （入力型文 を JSON解析する） が
+  （j という 成功） ならば j
+  そうでなければ JSON無
+
+入力型文 とは 「{"type":"object","properties":{"goal":{"type":"string","description":"What to do, in a few sentences, and what done means"},」 +
+    「"context":{"type":"string","description":"Everything else the worker needs to know. It sees only this task."},」 +
+    「"files":{"type":"array","items":{"type":"string"},"description":"Files to read or change, relative to dir"},」 +
+    「"check":{"type":"string","description":"A shell command, run in dir inside the sandbox, that exits with 0 when the task is done (for example a test command)"},」 +
+    「"dir":{"type":"string","description":"The folder to work in, relative to the conversation's work folder (/work): usually the name of the repository folder you were started in. Default: /work"},」 +
+    「"max_steps":{"type":"integer","description":"How many tool calls the worker may make (default 15, at most 30)"}},"required":["goal","check"]}」
+
+# 要求の版がわかるものならそれ、ほかは既定の版
+文字列 を 答版にする は 文字列 を 返す
+版 を 答版にする とは もし 版群 が 版 を 含有である ならば 版 そうでなければ 既定版
+例えば （「2025-03-26」 を 答版にする） は 「2025-03-26」 です
+例えば （「1999-01-01」 を 答版にする） は 「2025-06-18」 です
+
+JSON と JSON を 結果包装する は JSON を 返す
+番 と 結 を 結果包装する とは 以下の【JSON物】です
+  「jsonrpc」 は 「2.0」
+  「id」 は 番
+  「result」 は 結
+以上です
+
+JSON と 数 と 文字列 を 誤り包装する は JSON を 返す
+番 と 符 と 文 を 誤り包装する とは 以下の【JSON物】です
+  「jsonrpc」 は 「2.0」
+  「id」 は 番
+  「error」 は
+    「code」 は 符
+    「message」 は 文
+以上です
+
+# tools/call のほかの答え(通知は JSON無)
+窓要求 を 窓答えにする は JSON を 返す
+要 を 窓答えにする とは
+  もし 要 の 読めた = 偽 ならば JSON無 と -32700 と 「Parse error」 を 誤り包装する
+  そうでなければ もし 要 が 通知である ならば JSON無
+  そうでなければ もし 要 の 方法 = 「initialize」 ならば 要 の 番 と 初期結果 を 結果包装する
+  そうでなければ もし 要 の 方法 = 「tools/list」 ならば 要 の 番 と 一覧結果 を 結果包装する
+  そうでなければ もし 要 の 方法 = 「ping」 ならば 要 の 番 と （空 の JSON物） を 結果包装する
+  そうでなければ 要 の 番 と -32601 と （「Method not found: 」 + 要 の 方法） を 誤り包装する
+ただし 初期結果 とは 以下の【JSON物】です
+  「protocolVersion」 は 要 の 版 を 答版にする
+  「capabilities」 は
+    「tools」 は 空 の JSON物
+  「serverInfo」 は
+    「name」 は 「ohanashi」
+    「version」 は 「0.1.0」
+  「instructions」 は 案内文
+以上です
+ただし 一覧結果 とは 以下の【JSON物】です
+  「tools」 は 道具定義 だけ
+以上です
+例えば （（（「{"jsonrpc":"2.0","id":3,"method":"ping"}」 を 窓要求読取する） を 窓答えにする） を JSON文字列にする） は 「{"jsonrpc":"2.0","id":3,"result":{}}」 です
+例えば （（「{"jsonrpc":"2.0","method":"notifications/initialized"}」 を 窓要求読取する） を 窓答えにする） は JSON無 です
+例えば （（（「{"jsonrpc":"2.0","id":"a","method":"x"}」 を 窓要求読取する） を 窓答えにする） を JSON文字列にする） は 「{"jsonrpc":"2.0","id":"a","error":{"code":-32601,"message":"Method not found: x"}}」 です
+
+# tools/call の答え。誤 は失敗として返すか(isError)
+窓要求 に 文字列 と 真偽 を 道具答えにする は JSON を 返す
+要 に 文 と 誤 を 道具答えにする とは 要 の 番 と 中身 を 結果包装する
+ただし 中身 とは 以下の【JSON物】です
+  「content」 は 項 だけ
+  「isError」 は 誤
+以上です
+ただし 項 とは 以下の【JSON物】です
+  「type」 は 「text」
+  「text」 は 文
+以上です
+例えば （（（「{"id":1,"method":"tools/call"}」 を 窓要求読取する） に 「x」 と 偽 を 道具答えにする） を JSON文字列にする） は 「{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"x"}],"isError":false}}」 です
+
+表文 と 鍵写しにする と 窓先行にする と 行数にする と 行文字列にする と 文字値取得する と 窓要求にする と
+    案内文 と 道具説明文 と 入力型 と 入力型文 と 答版にする と 結果包装する と 誤り包装する と 既定版 と 版群 は 非公開とする

@@ -87,6 +87,16 @@
       <div class="行 役割行" data-役="fallbacks"><span class="役名" title="会話の ☁ のモデルが上限に届いたときに、代わりに答えるモデル">🔁 計画役の代わり</span> <span class="役群"></span></div>
       <span class="淡 小字">作業役を決めると、計画役は小さな作業を任せられます。作業役が終えたら、サーバーが完了条件と差分を確かめ、確認役がいれば判定させて、計画役に返します。</span>
     </div>
+    <details id="窓欄" hidden>
+      <summary class="欄名">🔌 Claude Code からつなぐ(Claude Code から、この会話の作業役に作業を任せる)</summary>
+      <p class="淡 小字">Claude Code(サブスクのログインのままで使えます)が、MCP の道具 delegate_task で、この会話の 🔧 作業役に小さな作業を任せます。作業はこの会話の作業フォルダでするので、Claude Code もそのフォルダの中のリポジトリで起動してください。鍵はこの会話だけに効き、見せるのは作ったときの1回だけです。</p>
+      <div class="行">
+        <span id="窓様子" class="淡"></span>
+        <button id="窓作る" type="button" class="小">鍵を作る</button>
+        <button id="窓外す" type="button" class="小" hidden>鍵を消す</button>
+      </div>
+      <pre id="窓手順" class="窓手順" hidden></pre>
+    </details>
     <div class="行" id="書出欄" hidden>
       <span class="並び">⬇ 書き出す
         <button id="書出MD" type="button" class="小" title="この会話を Markdown のファイルにして落とします">Markdown</button>
