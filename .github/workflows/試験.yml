@@ -53,6 +53,7 @@ jobs:
           node 道具/通知試験.js
           node 道具/文脈試験.js
           node 道具/声試験.js
+          python3 道具/委任集計試験.py
       - name: 砂場の文書(Excel・PowerPoint)の試験(Linux)
         if: runner.os == 'Linux'
         run: |
@@ -664,6 +665,11 @@ jobs:
           grep -F '通りました(終了コード 0)' 出力/窓答え
           grep -F '確認役(偽)の判定: OK' 出力/窓答え
           grep -F '"isError":false}' 出力/窓答え
+          # 任せた作業の記録: Claude Code から(MCP)のものは from が Claude Code、画面の中のものは計画役のモデル
+          curl -s "$B/api/delegations?days=1" | tee 出力/委任記録
+          grep -F '"from":"Claude Code","worker":"偽-大","goal":"コードを書いて、hello.py で挨拶を出す","steps":2,"max_steps":4,' 出力/委任記録
+          grep -F '"exit":0,"review":"ok",' 出力/委任記録
+          grep -F '"from":"偽",' 出力/委任記録
           mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"x","arguments":{}}}' | grep -F '"isError":true'
           # 鍵を作り直すと前の鍵は効かない。消すとつながらない
           T2=$(curl -s -X POST $B/api/conversations/1/connect | sed -n 's/.*"token":"\(ohk_[0-9a-f]*\)".*/\1/p')

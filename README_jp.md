@@ -302,6 +302,8 @@ Claude Code から、MCP で会話の 🔧 作業役に小さな作業を任せ�
 - 鍵はあなたとその会話のものです。新しく作ると前の鍵は効かなくなり、「鍵を消す」でも効かなくなります
 - 作業役がいなければ、道具は「作業役がいません」と答えます。そのときは Claude Code が自分で作業します
 - 長い作業は、終わるまで要求をつないだままにします。Claude Code が先にあきらめるときは、`MCP_TOOL_TIMEOUT`(ミリ秒)を大きくしてください
+- 任せた作業は1件ずつ記録します。時刻・どこから(Claude Code か、画面の中の計画役のモデルか)・作業役・目的・手数・作業役のトークン・完了条件の終了コード・確認役の判定・秒です(`GET /api/delegations`)
+- Claude Code の使用量がどれだけ減ったかは、1週間以上ふだんどおりに使ってから、ohanashi を動かしているフォルダで `python3 道具/委任集計.py` を動かして見積もります。Claude Code 自身の記録(`~/.claude/projects/…/*.jsonl`。答えごとのトークンがある)と任せた作業の記録を読み、任せたセッションと任せなかったセッションで、問い1つあたりの Claude の使用量を比べます(`--days 14`、ほかのアカウントなら `--db ohanashi.利用者2.db --work 作業/利用者2`、`--all`、`--json`)
 
 ### ウェブで調べる
 
@@ -453,6 +455,7 @@ node 道具/通知試験.js        # 答えが終わったときの通知の中�
 node 道具/文脈試験.js        # 文脈の長さの目盛り(見積もり・段・選択肢)の試験
 node 道具/声試験.js          # 読み上げる文の作り方と区切り方の試験
 python3 道具/文書試験.py     # 砂場の文書.py の Excel・PowerPoint の試験(pandoc・openpyxl・python-pptx が要る)
+python3 道具/委任集計試験.py  # 道具/委任集計.py(Claude Code の記録と任せた作業の記録の集計)の試験
 ```
 
 本物の LLM の代わりに、決まった答えを返す偽の Ollama([道具/偽Ollama.suru](道具/偽Ollama.suru))で、全部を動かして確かめられます。
@@ -549,6 +552,7 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 | `GET・PUT /api/conversations/番号/worker` | 作業役の候補のはじめ `{"worker":モデルの名前}`。`PUT` は候補をそれ1つにする(`""` で外す) |
 | `GET・POST・DELETE /api/conversations/番号/connect` | Claude Code の鍵 `{"enabled":鍵があるか,"folder":会話の作業フォルダ,"token":""}`。`POST` は新しい鍵を作り(前の鍵は効かなくなる)、この1回だけ `token` で返す。`DELETE` は消す |
 | `POST /mcp` | Claude Code のための MCP(Streamable HTTP)。ログインの Cookie ではなく `Authorization: Bearer 鍵` で確かめる。`initialize`・`tools/list`・`tools/call`(`delegate_task`)・`ping` に JSON で答え、通知には `202`。鍵が違えば `401`、`GET` は `405` |
+| `GET /api/delegations?days=N` | 過去 N 日(既定 30。自分のものだけ)に任せた作業 `{"delegations":[{"time":…,"conversation":…,"from":"Claude Code" か計画役のモデル,"worker":…,"goal":…,"steps":…,"max_steps":…,"prompt_tokens":…,"output_tokens":…,"exit":…,"review":"ok"・"ng"・"?"・"","seconds":…}, …]}` |
 | `GET・POST /api/providers` | ☁ クラウドの API の提供元の一覧 `[{"id":…,"name":…,"url":…,"token":鍵があるか,"models":[…],"prices":{"input":100 万トークンあたりの USD,"output":…},"budget":月の上限の USD(0 は限りなし),"budget_week":過去 7 日の上限の USD,"budget_5h":過去 5 時間の上限の USD,"usage":{"input":今月のトークン,"output":…,"usd":…,"usd_week":…,"usd_5h":…}}, …]`(鍵そのものは返さない)・足す `{"name":…,"url":…,"token":…,"models":[…],"prices":{…},"budget":…,"budget_week":…,"budget_5h":…}`(足すのは管理する人だけ。名前に `/` と `☁` は使えない。一覧を返す) |
 | `PUT・DELETE /api/providers/番号` | 提供元を直す(本文にある項目だけ)・消す(管理する人だけ。一覧を返す) |
 | `POST /api/providers/番号/test` | 提供元につないで、使えるモデル `{"models":["☁名前/モデル", …]}` を返す(管理する人だけ。つながらなければ 502) |
@@ -927,7 +931,8 @@ kumu 実行 -- --ollama http://localhost:11435 --searxng http://localhost:11435 
 2. **鍵は人と会話ごと。** `/mcp` はログインの Cookie を使いません。`Authorization: Bearer` の鍵でアカウントと会話が決まり、それで作業役・確認役・砂場も決まります。鍵は SHA-256 の写しだけを共帳の表 `窓鍵` にしまい、見せるのは1回だけです。
 3. **状態を持たず、JSON だけで答える。** `initialize`・`tools/list`・`tools/call`・`ping` に JSON で答え、通知には `202` を返します。`Mcp-Session-Id` も流れも使わないので、`GET` は `405` です。
 4. **同じフォルダを使う。** 作業役は会話の作業フォルダ(砂場の `/work`)で作業するので、Claude Code もそのフォルダで起動します。何も写し戻さず、結果の差分は、もう変わったところです。
-5. **節約は記録しない。** ohanashi は Claude Code の使用量を知らないので、節約のメーターは使いません。測るときは、任せたときと任せないときの Claude Code の `/usage` を比べます。
+5. **節約は記録しない。** ohanashi は Claude Code の使用量を知らないので、節約のメーターは使いません。代わりに Claude Code 自身の記録から測ります(次の項目)。
+6. **両方の記録から測る。** ohanashi は任せた作業を1件ずつ記録します(自分の帳の表 `委任記録`)。`道具/委任集計.py` は、Claude Code の `.jsonl` の記録からセッションごとのトークンを足します(答えは1回ずつ、サブエージェントの分も)。サブスクの枠の正確な数え方は公開されていないので、代わりに API の値段の比(入力 1・キャッシュの書き込み 1.25・キャッシュの読み 0.1・出力 5)で重みを付けます。そして、`delegate_task` を呼んだセッションと呼ばなかったセッションで、問い1つあたりの使用量を比べます。`/usage` だけでは、その週にした作業の量で変わりすぎるためです。
 
 ## 今後の候補
 
