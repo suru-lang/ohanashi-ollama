@@ -184,6 +184,21 @@ Repository rules can be written in a file. When you send with "💻 砂場" or "
 
 (Run tests with `kumu 試験` and push after they pass; write comments and commit messages in Japanese; describe new features in a section of their own under 「決めたこと」 in the README.) When a clone happens during an answer, via `github_clone` or `git clone` in `run`, it searches again after the tool use and passes any rules it finds to the model. When rules are read, "リポジトリの決まりを読みました: r/OHANASHI.md" ("read the repository's rules: …") is shown above the answer (only for a thread's first answer and when found during an answer).
 
+### Dates in your question
+
+When a question has a relative date word, ohanashi computes the exact date in your local time zone and passes it to the model with the question, so the model doesn't have to guess what day it is. Small models often get this wrong.
+
+| Words | Example of the note (on Saturday 2026-12-05) |
+|---|---|
+| 今日・明日・昨日・明後日・一昨日・しあさって (and きょう・あした・あさって…) | `明日 = 2026-12-06(日)` |
+| 今週・来週・先週・再来週・今週末 | `来週 = 2026-12-07(月)〜2026-12-13(日)` |
+| 今月・来月・先月, 今年・来年・去年 | `来月 = 2027年1月(2027-01-01(金)〜2027-01-31(日))` |
+| 来週の金曜・先週月曜 / 金曜 | `来週の金曜 = 2026-12-11(金)` / `金曜 = 次は 2026-12-11(金)、この前は 2026-12-04(金)` |
+| 3日後・2週間前・三か月後・1年前 | `3日後 = 2026-12-08(火)` |
+| 何日・何曜・何時・日付 | only `今 = 2026-12-05(土) 15:02 (UTC+09:00)` |
+
+The notes are shown above the answer as "🗓 補足: 明日 = 2026-12-06(日)". The time zone is the browser's; without it (API clients), the computer running ohanashi is used. Questions without such words get no notes.
+
 ### Attaching images and PDFs
 
 Drop files on the page, paste into the input (Ctrl+V, ⌘V), or choose with 📎 to the left of the input, and they line up above the input. ✕ removes one. When you write and send, they are sent with the question (you can also send just the attachments without writing anything).
@@ -496,6 +511,8 @@ The fake OpenAI-compatible API ([道具/偽OpenAI.suru](道具/偽OpenAI.suru), 
 | [砂場.suru](砂場.suru) | Creates the sandbox (a Docker or Podman container) and carries out the model's tool calls |
 | [作業ファイル.suru](作業ファイル.suru) | Lists files in the sandbox's work folder, finds what was created during an answer, and makes them downloadable from the page |
 | [砂場/](砂場/) | The document-capable sandbox image `ohanashi-sandbox` (`Dockerfile`, `文書.py` turning Markdown into docx, PDF, xlsx and pptx, and `文書.css` for the PDF's look) |
+| [補足.suru](補足.suru) | Note rules: applies each rule to the latest question and turns the lines into a note for the model |
+| [日付補足.suru](日付補足.suru) | The date rule: turns 今日, 来週の金曜, 3日後 and similar words into dates in the user's time zone |
 | [規則.suru](規則.suru) | Combines the rules attached to the conversation and the repository rule files in the work folder (`OHANASHI.md` and so on) into one instruction for the model |
 | [GitHub道具.suru](GitHub道具.suru) | The GitHub tools (reading repositories, trees, files and issues; writing issues and PRs) and permissions for the conversation's repositories |
 | [GitHub作業.suru](GitHub作業.suru) | Tools that clone into the sandbox's work folder and commit and push changes (git runs locally) |
@@ -570,7 +587,7 @@ Routes other than `/api/auth`, and `/ws`, are only for logged-in people (cookie 
 | `GET /api/threads/NUMBER/context` | The estimate of what will be sent next and the context length `{"limit":length used,"set":the conversation's num_ctx (0 means not sent, -1 means the model's limit),"default":Ollama's default,"max":the model's limit (0 if unknown),"estimate":estimated tokens,"prompt":tokens sent in the previous answer}` |
 | `GET /api/conversations/NUMBER/export`, `GET /api/threads/NUMBER/export` | Export the conversation (or just the thread). Markdown (`text/markdown`) by default, JSON with `?format=json`: `{"format":"ohanashi-export","version":1,"conversation":{the conversation's contents, with "threads" as a list of thread contents},"rules":[{"id":…,"name":…,"content":…}, …]}`. `?progress=1` includes the progress of answers. Sent with `Content-Disposition: attachment`, the file named after the conversation's title |
 | `POST /api/conversations/NUMBER/messages`, `DELETE /api/conversations/NUMBER/last-answer` | Routes of the earlier version. Add a message to the conversation's most recently created thread / delete the last answer, and return the thread's contents |
-| `GET /ws` (WebSocket) | Each time `{"thread":NUMBER}` arrives, sends that thread's messages to Ollama with the conversation's settings and streams the answer (with only `{"conversation":NUMBER}`, that conversation's newest thread). With `"summary":true`, streams a summary of the thread (not stored). With `"web":true` too, searches the web first. `"code":true` gives the sandbox tools, `"github":true` the GitHub tools. When web search is available and the model can use tools, it always gives the web tools |
+| `GET /ws` (WebSocket) | Each time `{"thread":NUMBER}` arrives, sends that thread's messages to Ollama with the conversation's settings and streams the answer (with only `{"conversation":NUMBER}`, that conversation's newest thread). With `"summary":true`, streams a summary of the thread (not stored). With `"web":true` too, searches the web first. `"code":true` gives the sandbox tools, `"github":true` the GitHub tools. When web search is available and the model can use tools, it always gives the web tools. `"tz":MINUTES` is the UTC offset used for the date notes ("Dates in your question") |
 | `POST /api/chat` | The same, for when WebSocket can't be used (one JSON per line) |
 
 Streamed answers are individual JSON objects: `{"content":…}` (more of the answer), `{"thinking":…}` (thoughts), `{"stats":{"tokens":…,"seconds":…,"prompt":tokens of the text sent}}` and `{"error":…}`. Before sending to Ollama, it sends `{"context":{"limit":the context length used}}`. After a web search, it first sends `{"sources":[{"title":…,"url":…}, …]}` (or `{"notice":…}` if the search failed). When sandbox tools are used, it sends `{"running":…}` before and `{"tool":{"name":"run","command":…,"output":…,"code":…}}` or `{"tool":{"name":"write_file","path":…,"content":…,"output":…}}` after (`make_document` sends `{"tool":{"name":"make_document","path":…,"format":…,"output":…}}`). When files in the work folder were created or changed during the answer, it sends `{"files":[{"path":…,"size":…}, …]}` at the end. GitHub tools send `{"running":"🐙 …を読んでいます"}` ("reading …") and `{"tool":{"name":"github_file","summary":…}}` (without the contents). The web tools send `{"running":"🔍 『…』を検索しています"}` and `{"tool":{"name":"web_search","summary":…,"sources":[{"title":…,"url":…}, …]}}` (`web_fetch` too). With collections attached, a model that can use tools gets `search_documents` (`{"running":"📚 資料で『…』を探しています"}` and `{"tool":{"name":"search_documents","summary":…,"sources":[{"title":"📚 報告.pdf p.3","url":"資料:document:page"}, …]}}`); for other models the pieces are found first and sent as `{"sources":[…]}`. In a conversation using MCP servers, a model that can use tools gets the tools `mcpNUMBER_NAME` (`{"running":"🔌 …を使っています"}` and `{"tool":{"name":"mcp1_…","summary":…}}`), and a server that can't be reached is reported with `{"notice":…}`. Over WebSocket, `{"done":true}` is sent last.
@@ -936,6 +953,14 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 5. **No savings are recorded.** ohanashi doesn't know Claude Code's usage, so the savings meter isn't used. It is measured from Claude Code's own records instead (next item).
 6. **Measured from both sides' records.** ohanashi records each delegated task (table `委任記録` in your own database). `道具/委任集計.py` adds up Claude Code's tokens per session from its `.jsonl` records (each answer once, including subagents), weighted by the ratio of API prices (input 1, cache write 1.25, cache read 0.1, output 5) as a stand-in for the subscription's limits, whose exact counting isn't published. It compares the usage per prompt of sessions with and without `delegate_task`. `/usage` alone depends too much on how much work was done that week.
 
+### Notes from the question
+
+1. **Small rules, computed by the app.** Each rule in [補足.suru](補足.suru) takes the latest question and the user's local time, and returns lines like `明日 = 2026-12-06(日)`. To add a rule, write such a function and add it to `補足規則群`. A rule returns nothing when its words aren't in the question, so unrelated questions get no notes.
+2. **Passed just before the question.** The notes are a `system` message right before the latest question, like the web search results, not part of the instructions at the top. The start of what is sent stays the same, so Ollama can reuse its work on it, and earlier questions don't carry old dates.
+3. **The browser's time zone.** The page sends its UTC offset in minutes (`tz`) with each answer request. Without it, the offset of the computer running ohanashi is used. ohanashi may run on another machine reached over Tailscale, so the browser's is preferred.
+4. **Weeks run from Monday to Sunday.** 来週 is next Monday to Sunday. A weekday with no 今週・来週 in front (金曜) gets both the next and the last one, since it can mean either.
+5. **Longer words first.** 一昨日 is read before 昨日 and removed from the question, so it isn't read twice. A number after 月 (`12月3日後半`) is a date, not "3 days later".
+
 ### Search result count
 
 1. **The count follows the context length.** A fixed 5 results were too many for a short context and too few for long research. The count, the characters per result and the characters per page are picked from three sizes by the context length (`num_ctx`; Ollama's default when unknown counts as the middle size).
@@ -955,6 +980,7 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 - Trim long conversations to fit the model's context length (`num_ctx`)
 - Rewrite a question and remake from there
 - Model book: shorten Ollama's `keep_alive` when researching, record each model's strong languages, choose the researcher on the page
+- Notes: more rules (units and currencies, holidays, English words such as tomorrow, dates like 12/24 with the weekday)
 - Rules: writing `@name` in a question reads that rule for that question only. Export and import rules as Markdown files
 - Documents: mix in keyword search (SQLite FTS5), read scanned pages with OCR, a vector index for large collections
 - MCP: run stdio servers in the sandbox, confirm before using tools that change things, use the servers' resources and prompts too
