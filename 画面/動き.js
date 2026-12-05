@@ -22,6 +22,7 @@
 // 画面を見ていない間に答えが終わったら、タブの題の頭に「✅ 」(失敗は「⚠️ 」)を付け、⚙ で入れていればブラウザの通知も出します(通知.js)。
 // 答えを流す前に {"context":{"limit":…}}(使う文脈の長さ)が届きます。入力欄の下には、次に送る量の見積もり
 // (api/threads/番号/context に、書いている問いと添えるものを足す)を、文脈の長さと比べて出します(文脈.js)。
+// {"tz":分} も送ると、問いの「明日」「来週の金曜」などを、その時差の日付にしてモデルに渡し、{"hints":[…]} で知らせます(補足.suru)。
 
 const $ = (id) => document.getElementById(id);
 const 会話欄 = $("会話");
@@ -1319,6 +1320,13 @@ function 待ち様子を作る(el, モデル名, 初めの段) {
   };
 }
 
+// サーバーが問いの言葉から計算してモデルに渡した補足(["今 = …","明日 = …"])を、答えの上に出す1行にする。
+// 「今 = …」は、ほかの行がないときだけ出す
+function 補足文(行群) {
+  const 他 = 行群.filter((x) => !x.startsWith("今 = "));
+  return `🗓 補足: ${(他.length ? 他 : 行群).join("、")}`;
+}
+
 // 今の会話の答えを Ollama に作ってもらい、届いたところから出す。終わったら(止めても)答えを保存する
 async function 答えてもらう() {
   const el = 発言を足す("assistant", "");
@@ -1332,6 +1340,8 @@ async function 答えてもらう() {
   const 待ち = 待ち様子を作る(el, 今 ? 今.model : モデル欄.value, ウェブ ? "ウェブ" : 砂場 ? "道具" : "待ち");
   const 調べ欄 = document.createElement("div");
   調べ欄.className = "調べ";
+  const 補足欄 = document.createElement("div");
+  補足欄.className = "調べ 補足";
   if (ウェブ) { 調べ欄.textContent = "🌐 ウェブで調べています…"; el.prepend(調べ欄); }
   中断 = new AbortController();
   送受中にする(true);
@@ -1358,6 +1368,7 @@ async function 答えてもらう() {
       調べ欄.textContent = 資料数 ? `📚 資料の ${資料数} か所を読みました` : `🌐 ウェブの ${通知.sources.length} 件を読みました`;
     }
     if (通知.notice) 調べ欄.textContent = `${通知.notice}`;
+    if (通知.hints) { 補足欄.textContent = 補足文(通知.hints); el.prepend(補足欄); }
     if (通知.running) 様子 = /^(🐙|🔍|🌐|🗂|📚|🔌)/u.test(通知.running) ? 通知.running : `💻 動かしています: ${通知.running}`;
     if (通知.files) 答え = 柵閉じ(答え) + ファイル文(会話番号, 通知.files);
     if (通知.tool) {
@@ -1371,7 +1382,8 @@ async function 答えてもらう() {
   };
   let 止めた = false;
   try {
-    const 頼み = { thread: 番号 };
+    // tz: 利用者の地域の UTC からの時差(分。東が正)。「明日」などの日付の補足を、この時差で計算する
+    const 頼み = { thread: 番号, tz: -new Date().getTimezoneOffset() };
     if (ウェブ) 頼み.web = true;
     if (砂場) 頼み.code = true;
     if (GitHub中()) 頼み.github = true;
