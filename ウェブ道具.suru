@@ -4,8 +4,9 @@
 #   ウェブ案内                            … モデルに渡す、道具の使い方の指示(system)
 #   呼出 を 呼出説明にする                … 画面に「検索しています」「読んでいます」と出す短い文
 #   呼出 を 問い取出する / 宛取出する      … 呼び出しの引数(query / url)
-#   問い で r を 検索結果にする            … 検索の結果(成否)を、画面とモデルに返す 道具結果 にする
-#   宛 を 頁取得する                       … ページを読み、題と本文の文字を 道具結果 にする(この PC やローカルのネットワークは読まない)
+#   呼出 を 件数取出する                   … 呼び出しの引数 max_results(なければ 0)
+#   問い で r を 抜 に 検索結果にする      … 検索の結果(成否)を、画面とモデルに返す 道具結果 にする(1件の中身は 抜 字まで)
+#   宛 を 頁 で 頁取得する                 … ページを読み、題と本文の文字(頁 字まで)を 道具結果 にする(この PC やローカルのネットワークは読まない)
 #   宛 を 宛先検査する                     … 読んでよい URL なら「」、だめなら理由(純粋)
 #   html を 本文抽出する / 題抽出する       … HTML から本文の文字 / <title> を取り出す(純粋)
 # 検索は ウェブ検索 の SearXNG か Ollama の web 検索 API を使う(本体が選ぶ)。ページは、この PC から直接読む。
@@ -16,15 +17,14 @@
 「ウェブ検索」 を 読み込む
 「砂場」 を 読み込む
 
-# モデルに返すページの本文の長さの限り(文字)。読むページの長さの限り(文字。これより後は見ない)
-頁上限 とは 6000
+# 読むページの長さの限り(文字。これより後は見ない)。モデルに返す長さは、本体が文脈の長さから決める(ウェブ検索 の 検索量)
 元上限 とは 2000000
 # リダイレクトをたどる回数の限り
 追跡上限 とは 3
 
 # --- 道具の定義 ---
 
-道具定義文 とは 「[{"type":"function","function":{"name":"web_search","description":"Search the web. Use it while you plan, and whenever you need facts you are not sure about (versions, APIs, error messages, recent events). Returns titles, URLs and snippets. Read a page with web_fetch when you need the details.","parameters":{"type":"object","properties":{"query":{"type":"string","description":"The search words"}},"required":["query"]}}},{"type":"function","function":{"name":"web_fetch","description":"Read a web page (http or https) and get its text. Use a URL from web_search, or one the user gave.","parameters":{"type":"object","properties":{"url":{"type":"string","description":"The URL of the page"}},"required":["url"]}}}]」
+道具定義文 とは 「[{"type":"function","function":{"name":"web_search","description":"Search the web. Use it while you plan, and whenever you need facts you are not sure about (versions, APIs, error messages, recent events). Returns titles, URLs and snippets. Read a page with web_fetch when you need the details.","parameters":{"type":"object","properties":{"query":{"type":"string","description":"The search words"},"max_results":{"type":"integer","description":"How many results you want (1-10). Omit it to let the app choose a number that fits the context. Ask for more when you compare or survey many sources, and fewer when you check one fact."}},"required":["query"]}}},{"type":"function","function":{"name":"web_fetch","description":"Read a web page (http or https) and get its text. Use a URL from web_search, or one the user gave.","parameters":{"type":"object","properties":{"url":{"type":"string","description":"The URL of the page"}},"required":["url"]}}}]」
 
 道具定義 とは もし 解析 が
   群 という 成功 ならば 群 を 要素群にする
@@ -63,6 +63,20 @@ JSON を 問い取出する は 文字列 を 返す
 JSON を 宛取出する は 文字列 を 返す
 呼出 を 宛取出する とは 呼出 から 「url」 を 引数文にする
 
+# max_results は数か、数字だけの文字列(小さいモデルは "5" と書くことがある)。ほかは 0(省いた)
+JSON を 件数取出する は 数 を 返す
+呼出 を 件数取出する とは 引数 から 「max_results」 を JSON取得して 件数値にする
+ただし 引数 とは （（呼出 から 「function」 を JSON取得する） から 「arguments」 を JSON取得する） を 引数物にする
+
+JSON を 件数値にする は 数 を 返す
+（n の JSON数） を 件数値にする とは n
+（s の JSON文字列） を 件数値にする とは もし t が 件数字である ならば t を 数値にする そうでなければ 0
+ただし t とは s を 空白除去する
+v を 件数値にする とは 0
+
+文字列 が 件数字である は 真偽 を 返す
+t が 件数字である とは t ≠ 「」 かつ t の 長さ <= 3 かつ （（t を 文字分解する） が （c を 受け取って c >= 「0」 かつ c <= 「9」 を 返すこと） で 全部真である）
+
 JSON を 呼出説明にする は 文字列 を 返す
 呼出 を 呼出説明にする とは
   もし 名 = 「web_search」 ならば 「🔍 『」 + （呼出 を 問い取出する） + 「』を検索しています」
@@ -84,25 +98,25 @@ JSON を 呼出説明にする は 文字列 を 返す
 名 で 理由 を 失敗結果にする とは 名 で （頭 + 理由） を （「失敗しました: 」 + 理由） に （空 の JSON配列） から 道具結果にする
 ただし 頭 とは もし 名 = 「web_search」 ならば 「🔍 検索できませんでした: 」 そうでなければ 「🌐 読めませんでした: 」
 
-文字列 で （ウェブ検索内の出典 の リスト と 文字列） の 成否 を 検索結果にする は 砂場内の道具結果 を 返す
-問い で （e という 失敗） を 検索結果にする とは 「web_search」 で e を 失敗結果にする
-問い で （群 という 成功） を 検索結果にする とは
+文字列 で （ウェブ検索内の出典 の リスト と 文字列） の 成否 を 数 に 検索結果にする は 砂場内の道具結果 を 返す
+問い で （e という 失敗） を 抜 に 検索結果にする とは 「web_search」 で e を 失敗結果にする
+問い で （群 という 成功） を 抜 に 検索結果にする とは
   もし 問い = 「」 ならば 「web_search」 で 「query が空です。調べる言葉を入れてください」 を 失敗結果にする
   そうでなければ もし 群 = 空 ならば 「web_search」 で 要約 を （「『」 + 問い + 「』の検索結果はありませんでした。言葉を変えて調べ直せます。」） に （空 の JSON配列） から 道具結果にする
   そうでなければ 「web_search」 で 要約 を 文 に （群 を ウェブ検索内の出典JSONにする） から 道具結果にする
 ただし 要約 とは 「🔍 『」 + 問い + 「』を検索しました(」 + （群 の 長さ を 文字列化する） + 「 件)」
 ただし 前書き とは 「『」 + 問い + 「』をウェブで検索した結果です。詳しく知りたいページは web_fetch で読めます。答えに使ったページは [題](URL) の形で示してください。」
-ただし 文 とは 前書き + 改行 + 改行 + （群 を ウェブ検索内の結果一覧文にする）
+ただし 文 とは 前書き + 改行 + 改行 + （群 を 抜 で ウェブ検索内の結果一覧文にする）
 
 # --- ページを読む ---
 
 # 読めたページ: 宛 はリダイレクトをたどった後の URL、型 は content-type(小文字)
 読頁 とは 宛 と 型 と 本文 の 組
 
-文字列 を 頁取得する は 砂場内の道具結果 を 返す 入出力動作
-宛 を 頁取得する とは 以下の入出力手順です
+文字列 を 数 で 頁取得する は 砂場内の道具結果 を 返す 入出力動作
+宛 を 頁上限 で 頁取得する とは 以下の入出力手順です
   r とは 宛 を 追跡上限 で 頁追跡した 結果
-  （r を 頁結果にする） を 結果にする
+  （r を 頁上限 で 頁結果にする） を 結果にする
   以上です
 
 # 読んでよい URL だけを読む。3xx なら Location をたどる(たどった先も確かめる)
@@ -135,9 +149,9 @@ r に （先頭 は h で 残り は 他） を 見出し群付加する とは 
 ただし 型 とは （x から 「content-type」 を クライアント内の見出し値にする） を 小文字にする
 ただし 先 とは （x から 「location」 を クライアント内の見出し値にする） を 空白除去する
 
-（読頁 と 文字列） の 成否 を 頁結果にする は 砂場内の道具結果 を 返す
-（e という 失敗） を 頁結果にする とは 「web_fetch」 で e を 失敗結果にする
-（p という 成功） を 頁結果にする とは
+（読頁 と 文字列） の 成否 を 数 で 頁結果にする は 砂場内の道具結果 を 返す
+（e という 失敗） を 頁上限 で 頁結果にする とは 「web_fetch」 で e を 失敗結果にする
+（p という 成功） を 頁上限 で 頁結果にする とは
   もし p が 文字頁でない ならば 「web_fetch」 で （「文字のページではありません(」 + p の 型 + 「)」） を 失敗結果にする
   そうでなければ 「web_fetch」 で 要約 を 文 に 源 から 道具結果にする
 ただし 元 とは もし p の 本文 の 長さ > 元上限 ならば p の 本文 から 元上限 を 先頭取得する そうでなければ p の 本文
@@ -284,4 +298,4 @@ html を 題抽出する とは もし 部 の 長さ < 2 ならば 「」 そ�
 要素群にする と 文字値取得する と 引数物にする と 引数文にする と 道具定義文 と 道具結果にする と 頁追跡する と 頁要求する と 見出し群付加する と 応答処理する と
     頁結果にする と 文字頁である と 主部取出する と 末尾点除去する と 内側名である と 数字点である と 数字字である と 内側番地である と 内側数群である と
     注釈除去する と 注釈後取得する と 剥進する と 末尾除去する と 捨てタグである と 区切りタグである と 参照復元する と 行整理する と 有字である と
-    頁上限 と 元上限 と 追跡上限 は 非公開とする
+    件数値にする と 件数字である と 元上限 と 追跡上限 は 非公開とする

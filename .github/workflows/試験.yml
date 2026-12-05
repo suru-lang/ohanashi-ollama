@@ -123,7 +123,7 @@ jobs:
           head -1 出力/検索答え | grep -F '{"sources":[{"title":"天気 の結果 1","url":"https://example.com/1"}'
           [ "$(grep -o '"content":"[^"]*"' 出力/検索答え | sed 's/"content":"//; s/"$//' | tr -d '\n')" = "おうむ返し: 天気 [検索あり]" ]
           curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -c sources | grep -x 0
-          # SearXNG: 問いを URL に符号化して送り、はじめの5つを使う(偽の SearXNG は6つ返す)
+          # SearXNG: 問いを URL に符号化して送る。偽の SearXNG は6つ返し、文脈が 4096(8K まで)の会話では、はじめの3つを使う
           ./出力/ohanashi-ollama --ollama http://127.0.0.1:11435 --db 出力/試し.db --port 8091 --searxng http://127.0.0.1:11435/ --no-research > 出力/アプリ2.log 2>&1 &
           for i in $(seq 50); do curl -s -o /dev/null http://127.0.0.1:8091/ && break; sleep 0.2; done
           sh 道具/試しログイン.sh 8091 出力/アプリ2.log
@@ -132,7 +132,7 @@ jobs:
           curl -s http://127.0.0.1:8091/api/info | grep -F '"web":true'
           curl -s -X POST -d '{"conversation":1,"web":true}' http://127.0.0.1:8091/api/chat | tee 出力/SearXNG答え
           head -1 出力/SearXNG答え | grep -F '{"sources":[{"title":"%E5%A4%A9%E6%B0%97 の結果 1"'
-          [ "$(head -1 出力/SearXNG答え | grep -o '"url"' | wc -l | tr -d ' ')" = 5 ]
+          [ "$(head -1 出力/SearXNG答え | grep -o '"url"' | wc -l | tr -d ' ')" = 3 ]
           [ "$(grep -o '"content":"[^"]*"' 出力/SearXNG答え | sed 's/"content":"//; s/"$//' | tr -d '\n')" = "おうむ返し: 天気 [検索あり]" ]
           kill %3
           # ウェブの道具: 道具を使えるモデル(偽-大)には web_search・web_fetch を渡す。モデルが自分で検索語を決めて調べ、結果は出典として画面に届く

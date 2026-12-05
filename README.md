@@ -347,6 +347,8 @@ The search words (the last question) are sent from SearXNG to search services, o
 
 **The model searches on its own.** When web search is available and the conversation's model can use tools (🔧 in the model notebook), the model also gets the tools `web_search` (search with words it chooses) and `web_fetch` (read a page's text), even without the button. While it plans or answers, it searches when it needs facts it isn't sure about, and can search again with other words. The page shows "🔍 『…』を検索しています" ("searching for …") and "🌐 … を読んでいます" ("reading …"), keeps one line per search in the answer, and adds the pages found to the sources at the end. `web_fetch` reads the page directly from this machine, and doesn't read this PC or the local network (localhost, 127.x, 10.x, 172.16–31.x, 192.168.x, 100.64–127.x, `.local` and names without a dot). The search words the model chooses are sent like the button's. To not give the tools, start with `--no-web-tools`.
 
+**How many results.** The number of results and how much text goes to the model follow the conversation's context length. Up to 8K tokens it is 3 results with up to 600 characters each and pages up to 3,000 characters; up to 32K (or when the length is Ollama's default), 5 results, 1,500 characters and 6,000 characters; above that, 8 results, 2,000 characters and 12,000 characters. As the conversation fills the context, the remaining room counts instead, so fewer and shorter results are given. The model can also ask for a number with `max_results` of `web_search` (more to compare many sources, fewer to check one fact), up to 5, 8 or 10 for the sizes above. The "🌐 ウェブ" button uses the number for the context length.
+
 ### Running code in the sandbox
 
 With [Docker](https://www.docker.com/products/docker-desktop/) or [Podman](https://podman.io/) running, you can press "💻 砂場" next to the input. Docker is used if it answers, otherwise Podman (on Windows and macOS, a stopped Podman machine is started when the app starts). Sending with it on gives the model two tools.
@@ -933,6 +935,13 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 4. **Same folder for both.** The worker works in the conversation's work folder (`/work` in the sandbox), so Claude Code is started in that folder too. Nothing is copied back, and the diff in the result is what already changed.
 5. **No savings are recorded.** ohanashi doesn't know Claude Code's usage, so the savings meter isn't used. It is measured from Claude Code's own records instead (next item).
 6. **Measured from both sides' records.** ohanashi records each delegated task (table `委任記録` in your own database). `道具/委任集計.py` adds up Claude Code's tokens per session from its `.jsonl` records (each answer once, including subagents), weighted by the ratio of API prices (input 1, cache write 1.25, cache read 0.1, output 5) as a stand-in for the subscription's limits, whose exact counting isn't published. It compares the usage per prompt of sessions with and without `delegate_task`. `/usage` alone depends too much on how much work was done that week.
+
+### Search result count
+
+1. **The count follows the context length.** A fixed 5 results were too many for a short context and too few for long research. The count, the characters per result and the characters per page are picked from three sizes by the context length (`num_ctx`; Ollama's default when unknown counts as the middle size).
+2. **The remaining room counts too.** For tool calls, twice the room left after the last request (context length minus the tokens sent, `prompt_eval_count`) is used instead when it is smaller, so a long conversation gets fewer and shorter results instead of pushing out earlier messages.
+3. **The model may choose the count.** `web_search` has `max_results`; the model knows best whether it is surveying or checking one fact. It is capped by the size (5, 8 or 10; the Ollama API allows up to 10), and a number written as a string (`"5"`) is accepted too. Without it, the size's count is used.
+4. **SearXNG results without repeats.** SearXNG merges several engines, so the same URL can appear more than once. Results without a URL and repeated URLs are removed before counting.
 
 ## Future candidates
 
