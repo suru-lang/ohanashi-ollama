@@ -153,6 +153,15 @@ jobs:
           curl -s -X PUT -d '{"model":"偽"}' $B/api/conversations/$C > /dev/null
           curl -s -X POST -d "{\"conversation\":$C}" $B/api/chat | grep -c '"tool"' | grep -x 0
           curl -s -X DELETE $B/api/conversations/$C | grep -F '{"deleted":true}'
+          # 補足: 問いの「明日」を、画面が送った時差(tz は分)の日付にして渡し、{"hints":[…]} で知らせる。日付の言葉がなければ送らない
+          C=$(curl -s -X POST -d '{"model":"偽"}' $B/api/conversations | sed 's/^{"id":\([0-9]*\),.*/\1/')
+          curl -s -X POST -d '{"role":"user","content":"明日の予定は?"}' $B/api/conversations/$C/messages > /dev/null
+          curl -s -X POST -d "{\"conversation\":$C,\"tz\":540}" $B/api/chat | tee 出力/補足答え
+          TOMORROW=$(python3 -c 'import datetime as d; print((d.datetime.now(d.timezone(d.timedelta(hours=9))) + d.timedelta(days=1)).strftime("%Y-%m-%d"))')
+          grep -F '{"hints":["今 = ' 出力/補足答え | grep -F '(UTC+09:00)","明日 = '"$TOMORROW"'('
+          curl -s -X POST -d '{"role":"user","content":"こんにちは"}' $B/api/conversations/$C/messages > /dev/null
+          curl -s -X POST -d "{\"conversation\":$C,\"tz\":540}" $B/api/chat | grep -c '"hints"' | grep -x 0
+          curl -s -X DELETE $B/api/conversations/$C | grep -F '{"deleted":true}'
           curl -s -o /dev/null -w '%{http_code}\n' -H 'Origin: http://evil.example' $B/api/conversations | grep -x 403
           curl -s -X PUT -d '{"model":"ない"}' $B/api/conversations/1 > /dev/null
           curl -s -X POST -d '{"conversation":1}' $B/api/chat | grep -F "{\"error\":\"Ollama: model 'ない' not found"
