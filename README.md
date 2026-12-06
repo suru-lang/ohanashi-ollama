@@ -362,6 +362,8 @@ The search words (the last question) are sent from SearXNG to search services, o
 
 **The model searches on its own.** When web search is available and the conversation's model can use tools (🔧 in the model notebook), the model also gets the tools `web_search` (search with words it chooses) and `web_fetch` (read a page's text), even without the button. While it plans or answers, it searches when it needs facts it isn't sure about, and can search again with other words. The page shows "🔍 『…』を検索しています" ("searching for …") and "🌐 … を読んでいます" ("reading …"), keeps one line per search in the answer, and adds the pages found to the sources at the end. `web_fetch` reads the page directly from this machine, and doesn't read this PC or the local network (localhost, 127.x, 10.x, 172.16–31.x, 192.168.x, 100.64–127.x, `.local` and names without a dot). The search words the model chooses are sent like the button's. To not give the tools, start with `--no-web-tools`.
 
+**How many results.** The number of results and how much text goes to the model follow the conversation's context length. Up to 8K tokens it is 3 results with up to 600 characters each and pages up to 3,000 characters; up to 32K (or when the length is Ollama's default), 5 results, 1,500 characters and 6,000 characters; above that, 8 results, 2,000 characters and 12,000 characters. As the conversation fills the context, the remaining room counts instead, so fewer and shorter results are given. The model can also ask for a number with `max_results` of `web_search` (more to compare many sources, fewer to check one fact), up to 5, 8 or 10 for the sizes above. The "🌐 ウェブ" button uses the number for the context length.
+
 ### Running code in the sandbox
 
 With [Docker](https://www.docker.com/products/docker-desktop/) or [Podman](https://podman.io/) running, you can press "💻 砂場" next to the input. Docker is used if it answers, otherwise Podman (on Windows and macOS, a stopped Podman machine is started when the app starts). Sending with it on gives the model two tools.
@@ -958,6 +960,13 @@ Streamed answers are individual JSON objects: `{"content":…}` (more of the ans
 3. **The browser's time zone.** The page sends its UTC offset in minutes (`tz`) with each answer request. Without it, the offset of the computer running ohanashi is used. ohanashi may run on another machine reached over Tailscale, so the browser's is preferred.
 4. **Weeks run from Monday to Sunday.** 来週 is next Monday to Sunday. A weekday with no 今週・来週 in front (金曜) gets both the next and the last one, since it can mean either.
 5. **Longer words first.** 一昨日 is read before 昨日 and removed from the question, so it isn't read twice. A number after 月 (`12月3日後半`) is a date, not "3 days later".
+
+### Search result count
+
+1. **The count follows the context length.** A fixed 5 results were too many for a short context and too few for long research. The count, the characters per result and the characters per page are picked from three sizes by the context length (`num_ctx`; Ollama's default when unknown counts as the middle size).
+2. **The remaining room counts too.** For tool calls, twice the room left after the last request (context length minus the tokens sent, `prompt_eval_count`) is used instead when it is smaller, so a long conversation gets fewer and shorter results instead of pushing out earlier messages.
+3. **The model may choose the count.** `web_search` has `max_results`; the model knows best whether it is surveying or checking one fact. It is capped by the size (5, 8 or 10; the Ollama API allows up to 10), and a number written as a string (`"5"`) is accepted too. Without it, the size's count is used.
+4. **SearXNG results without repeats.** SearXNG merges several engines, so the same URL can appear more than once. Results without a URL and repeated URLs are removed before counting.
 
 ## Future candidates
 
