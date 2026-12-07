@@ -80,6 +80,7 @@
       <label class="並び">📏 文脈の長さ(num_ctx) <select id="文脈長" aria-label="文脈の長さ"></select></label>
       <span id="文脈案内" class="淡 小字"></span>
     </div>
+    <label class="並び" title="答える前に、会話のモデルに問いを読み直させます(指示か質問か・足りない情報・確信の度合い・具体的にした問い・次にすること)。確信が低ければ聞き返します。答えごとにモデルに1回多く聞くので、少し遅くなります"><input id="読直" type="checkbox"> 💭 問いを読み直してから答える(反芻。はっきりしなければ聞き返します)</label>
     <div id="役割欄" hidden>
       <span class="並び">🧭 役割(上から順に、☁ の上限の内の最初のモデルを使います)</span>
       <div class="行 役割行" data-役="workers"><span class="役名" title="💻 砂場を使う答えで、会話のモデル(計画役)が小さな作業を delegate_task で任せるモデル。作業役には会話を見せず、作業札とファイルだけを渡します">🔧 作業役</span> <span class="役群"></span></div>
