@@ -235,20 +235,20 @@ jobs:
           grep -F '{"context":{"limit":4096}}' 出力/メモ答え
           curl -s $B/api/threads/1/context | tee 出力/文脈 | grep -F '{"limit":4096,"set":0,"default":4096,"max":4096,"estimate":'
           grep -vF '"prompt":0}' 出力/文脈
-          curl -s -X PUT -d '{"context":8192}' $B/api/conversations/1 | grep -F '"context":8192}'
+          curl -s -X PUT -d '{"context":8192}' $B/api/conversations/1 | grep -F '"context":8192,"reflect":false}'
           curl -s -X POST -d '{"conversation":1}' $B/api/chat > 出力/文脈答え
           grep -F '{"context":{"limit":8192}}' 出力/文脈答え
           grep -o '"content":"[^"]*"' 出力/文脈答え | sed 's/"content":"//; s/"$//' | tr -d '\n' | grep -F '[文脈: 8192]'
           curl -s $B/api/threads/1/context | grep -F '{"limit":8192,"set":8192,"default":4096,'
           # -1 は「モデルの上限に合わせる」: モデル帳のモデルの上限を num_ctx に送り、モデルを替えると長さも替わる
-          curl -s -X PUT -d '{"context":-1}' $B/api/conversations/1 | grep -F '"context":-1}'
+          curl -s -X PUT -d '{"context":-1}' $B/api/conversations/1 | grep -F '"context":-1,"reflect":false}'
           curl -s $B/api/threads/1/context | grep -F '{"limit":4096,"set":-1,"default":4096,"max":4096,'
           curl -s -X POST -d '{"conversation":1}' $B/api/chat > 出力/文脈答え
           grep -F '{"context":{"limit":4096}}' 出力/文脈答え
           grep -o '"content":"[^"]*"' 出力/文脈答え | sed 's/"content":"//; s/"$//' | tr -d '\n' | grep -F '[文脈: 4096]'
           curl -s -X PUT -d '{"model":"偽-大"}' $B/api/conversations/1 > /dev/null
           curl -s $B/api/threads/1/context | grep -F '{"limit":32768,"set":-1,"default":4096,"max":32768,'
-          curl -s -X PUT -d '{"model":"偽","context":0}' $B/api/conversations/1 | grep -F '"context":0}'
+          curl -s -X PUT -d '{"model":"偽","context":0}' $B/api/conversations/1 | grep -F '"context":0,"reflect":false}'
           curl -s -o /dev/null -w '%{http_code}\n' $B/api/threads/999/context | grep -x 404
           # 決まり: はじめに見本が1つある。会話に付けると、見出しを付けて指示の前に届く。直すと次の答えから効く
           curl -s $B/api/rules | grep -F '[{"id":1,"name":"コードを書くときの決まり","default":false,'
