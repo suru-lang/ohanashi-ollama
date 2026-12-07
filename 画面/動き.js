@@ -23,6 +23,7 @@
 // 答えを流す前に {"context":{"limit":…}}(使う文脈の長さ)が届きます。入力欄の下には、次に送る量の見積もり
 // (api/threads/番号/context に、書いている問いと添えるものを足す)を、文脈の長さと比べて出します(文脈.js)。
 // {"tz":分} も送ると、問いの「明日」「来週の金曜」などを、その時差の日付にしてモデルに渡し、{"hints":[…]} で知らせます(補足.suru)。
+// 会話で「💭 問いを読み直してから答える」なら、答える前にモデルが問いを読み直したところが {"reflect":{…}} で届きます(反芻.suru)。
 
 const $ = (id) => document.getElementById(id);
 const 会話欄 = $("会話");
@@ -812,6 +813,7 @@ function 設定欄表示() {
   $("温度").value = 温度 < 0 ? 0.8 : 温度;
   $("温度値").textContent = $("温度").value;
   $("砂場網").checked = 今 ? 今.network : false;
+  $("読直").checked = 今 ? !!今.reflect : false;
   $("書出欄").hidden = !今;
   $("メモ").value = 今 ? (今.memo || "") : "";
   メモ字数表示();
@@ -849,7 +851,7 @@ function メモ字数表示() {
 
 function 設定の値() {
   return { system: $("指示").value, temperature: $("温度既定").checked ? -1 : Number($("温度").value), network: $("砂場網").checked, memo: $("メモ").value,
-    context: Number($("文脈長").value) || 0 };
+    context: Number($("文脈長").value) || 0, reflect: $("読直").checked };
 }
 
 async function 設定保存() {
@@ -1029,6 +1031,7 @@ $("砂場網").addEventListener("change", 設定保存);
 $("メモ").addEventListener("input", メモ字数表示);
 $("メモ").addEventListener("change", 設定保存);
 $("文脈長").addEventListener("change", 設定保存);
+$("読直").addEventListener("change", 設定保存);
 
 // --- 決まり ---
 // 決まりは会話ごとではなく、しまっておいて、いくつでも会話に付けられる。直すと、付けている会話の次の答えから効く
@@ -1327,6 +1330,18 @@ function 補足文(行群) {
   return `🗓 補足: ${(他.length ? 他 : 行群).join("、")}`;
 }
 
+// 答える前にモデルが問いを読み直したところ({"intent","confidence","rewrite","missing","plan","asked"})を、答えの上に出す1行にする(#134)
+const 意図名 = { instruction: "指示", question: "質問", chat: "雑談" };
+const 確信名 = { high: "高", medium: "中", low: "低" };
+const 方針名 = { search: "調べる", analyze: "考える", tools: "道具", answer: "答える" };
+function 反芻文(r) {
+  const 頭 = `💭 ${意図名[r.intent] || r.intent}・確信 ${確信名[r.confidence] || r.confidence}`;
+  if (r.asked) return `${頭} — 答える前に確かめます`;
+  const 方針 = (r.plan || []).map((x) => 方針名[x] || x).join("→");
+  const 不足 = (r.missing || []).length ? `(推測: ${r.missing.join("、")})` : "";
+  return `${頭}${r.rewrite ? ` — ${r.rewrite}` : ""}${不足}${方針 ? ` [${方針}]` : ""}`;
+}
+
 // 今の会話の答えを Ollama に作ってもらい、届いたところから出す。終わったら(止めても)答えを保存する
 async function 答えてもらう() {
   const el = 発言を足す("assistant", "");
@@ -1342,6 +1357,8 @@ async function 答えてもらう() {
   調べ欄.className = "調べ";
   const 補足欄 = document.createElement("div");
   補足欄.className = "調べ 補足";
+  const 反芻欄 = document.createElement("div");
+  反芻欄.className = "調べ 補足";
   if (ウェブ) { 調べ欄.textContent = "🌐 ウェブで調べています…"; el.prepend(調べ欄); }
   中断 = new AbortController();
   送受中にする(true);
@@ -1369,7 +1386,11 @@ async function 答えてもらう() {
     }
     if (通知.notice) 調べ欄.textContent = `${通知.notice}`;
     if (通知.hints) { 補足欄.textContent = 補足文(通知.hints); el.prepend(補足欄); }
-    if (通知.running) 様子 = /^(🐙|🔍|🌐|🗂|📚|🔌)/u.test(通知.running) ? 通知.running : `💻 動かしています: ${通知.running}`;
+    if (通知.reflect) {
+      反芻欄.textContent = 反芻文(通知.reflect);
+      if (補足欄.isConnected) 補足欄.after(反芻欄); else el.prepend(反芻欄);
+    }
+    if (通知.running) 様子 = /^(🐙|🔍|🌐|🗂|📚|🔌|💭)/u.test(通知.running) ? 通知.running : `💻 動かしています: ${通知.running}`;
     if (通知.files) 答え = 柵閉じ(答え) + ファイル文(会話番号, 通知.files);
     if (通知.tool) {
       答え = 柵閉じ(答え) + 道具文(通知.tool);
@@ -1541,7 +1562,7 @@ async function 送る() {
       if (!モデル欄.value) { 知らせる("モデルを選んでください。"); return; }
       今 = await API("conversations", "POST", { model: モデル欄.value, mode: 新規モード, rules: 今の決まり() });
       新規決まり = null;
-      if ($("指示").value || !$("温度既定").checked || $("砂場網").checked || $("メモ").value || Number($("文脈長").value) || 新規倉.length) 今 = await API(`conversations/${今.id}`, "PUT", { ...設定の値(), repos: 新規倉 });
+      if ($("指示").value || !$("温度既定").checked || $("砂場網").checked || $("メモ").value || Number($("文脈長").value) || $("読直").checked || 新規倉.length) 今 = await API(`conversations/${今.id}`, "PUT", { ...設定の値(), repos: 新規倉 });
       新規倉 = [];
       筋 = await API(`threads/${今.threads[0].id}`);
       history.replaceState(null, "", 道を作る(今.id, 筋.id));
